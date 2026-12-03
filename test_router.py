@@ -11418,6 +11418,93 @@ class RouterTests(unittest.TestCase):
 
                 self.assertEqual(intent, "no_action")
 
+    def test_negative_auxiliary_inversion_does_not_route_to_action(self) -> None:
+        examples = (
+            "Never will I cancel",
+            "Never will I cancel my appointment",
+            "Never would I cancel",
+            "Never would I reschedule",
+            "Never would I move my appointment",
+            "Never would I book a new appointment",
+            "Never would I call off my appointment",
+            "Never should you cancel",
+            "Never am I going to cancel",
+            "Never are we going to cancel",
+            "Never is the office going to cancel",
+            "Never was I going to cancel",
+            "Never do I want to cancel",
+            "Never did I cancel",
+            "I never will cancel",
+            "I never would reschedule",
+            "I never did cancel my appointment",
+            "She never will book a new appointment",
+            "Never again will I cancel",
+            "Never ever will I cancel",
+            "Never will I ever cancel",
+            "Never will the doctor cancel",
+            "Never will I have them cancel",
+            "Never will I want the cancellation",
+            "Never will I cancel or reschedule",
+            "Never will I cancel, reschedule, or book",
+            "Never will I cancel or reschedule or book",
+            "Nor will I cancel",
+            "Nor would I reschedule",
+            "Neither will I cancel",
+            "Neither would I book a new appointment",
+            "I won't reschedule, nor will I cancel",
+            "NEVER WILL I CANCEL",
+            "Never will I cancel!",
+            "No way on God's good green earth will I cancel",
+            "I will never cancel",
+            "Never cancel",
+        )
+
+        for text in examples:
+            with self.subTest(text=text):
+                intent, _ = route_intent(text)
+
+                self.assertEqual(intent, "no_action")
+
+    def test_negative_auxiliary_inversion_phrases_that_are_not_refusals_still_route(
+        self,
+    ) -> None:
+        examples = (
+            ("Never, please cancel", "cancel"),
+            ("Never please cancel", "cancel"),
+            ("Never, will I cancel", "cancel"),
+            ("Never will I, please cancel", "cancel"),
+            ("Never again, please cancel", "cancel"),
+            ("Never mind, please cancel", "cancel"),
+            ("Nevermind, please cancel", "cancel"),
+            ("Nevertheless, please cancel", "cancel"),
+            ("Never can I cancel", "cancel"),
+            ("Never could I cancel", "cancel"),
+            ("I never can cancel", "cancel"),
+            ("It's never too late to cancel", "cancel"),
+            ("It is never too late to cancel my appointment", "cancel"),
+            ("Never is it too late to cancel", "cancel"),
+            ("Never was it too late to cancel", "cancel"),
+            ("It's never out of the question to cancel", "cancel"),
+            ("Never refuse the cancellation", "cancel"),
+            ("Never do not forget to cancel", "cancel"),
+            ("Please cancel, never will I reschedule", "cancel"),
+            ("Please cancel. Nor will I reschedule", "cancel"),
+            ("Never will I cancel, please reschedule", "reschedule"),
+            ("Never will I cancel. Please reschedule", "reschedule"),
+            ("No way on God's good green earth, please cancel", "cancel"),
+            ("No way on God's very good green earth will I cancel", "cancel"),
+            ("The hell will I cancel", "cancel"),
+            ("Come hell or high water I will cancel", "cancel"),
+            ("Please cancel my appointment", "cancel"),
+            ("I want a new appointment", "schedule"),
+        )
+
+        for text, expected_intent in examples:
+            with self.subTest(text=text):
+                intent, _ = route_intent(text)
+
+                self.assertEqual(intent, expected_intent)
+
 
 if __name__ == "__main__":
     unittest.main()

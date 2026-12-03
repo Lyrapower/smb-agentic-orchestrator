@@ -1680,6 +1680,32 @@ NO_WAY_INVERSION_PREFIX_PATTERN = (
     rf"(?:\s+{UNDER_NO_CIRCUMSTANCES_SUBJECT_TOKEN_PATTERN}){{0,3}})?"
     r"(?:\s+ever\b)?"
 )
+# "Never will I cancel" / "I never will cancel" / "Nor will I cancel" /
+# "Neither would I reschedule" put the auxiliary between the negative and the
+# action. Bare "never cancel" and "I will never cancel" are already
+# NEGATION_PREFIX_PATTERN. The auxiliary is not a gap token, so "Never will I
+# cancel" and "I never will cancel" stayed executable and /execute performed
+# the appointment action. "again" / "ever" may sit in front of the auxiliary
+# ("Never again will I cancel"). A comma before the auxiliary is an aside
+# ("Never, please cancel", "Never, will I cancel", "Nor, please cancel").
+# "can"/"could" are not inversion auxiliaries. Copula "is"/"was"/"were"
+# plus "too late" stays executable ("Never is it too late to cancel",
+# "It's never too late to cancel"). "Never mind", "nevermind", and
+# "nevertheless" do
+# not attach. "It's never out of the question to cancel" and "Never refuse
+# the cancellation" stay on their own scans. "I will neither cancel nor
+# reschedule" is not this inversion (the next word is the action). Not a
+# suffix scan. Do not add this prefix to NEGATION_PREFIX_PATTERN. Do not
+# fast-reject on bare "never", bare "nor", or bare "neither".
+NEGATIVE_AUXILIARY_INVERSION_PREFIX_PATTERN = (
+    r"(?:never|nor|neither)(?!\w)"
+    r"(?:\s+(?:again|ever)\b){0,2}"
+    r"(?!\s*,)"
+    r"\s+(?:should|would|will|shall|must|do|does|did|(?:am|is|are|was|were)(?!\s+(?:\w+\s+){0,4}too\s+late\b))(?!\w)"
+    rf"(?:\s+{UNDER_NO_CIRCUMSTANCES_SUBJECT_PATTERN}"
+    rf"(?:\s+{UNDER_NO_CIRCUMSTANCES_SUBJECT_TOKEN_PATTERN}){{0,3}})?"
+    r"(?:\s+ever\b)?"
+)
 # "The cancellation is out of the question" and "It's out of the question to
 # cancel" are refusals. The idiom itself is the prohibition, so it does not
 # belong in NEGATION_EMPHASIS_PATTERN or NEGATION_PREFIX_PATTERN: "not" /
@@ -5152,6 +5178,94 @@ def _has_no_way_inversion_before_keyword(text: str, keyword: str) -> bool:
     return False
 
 
+def _has_negative_auxiliary_inversion_before_keyword(text: str, keyword: str) -> bool:
+    """True for "Never/Nor/Neither would/will I <action>" and "I never will".
+
+    The auxiliary sits between the negative and the action, which the shared
+    negation gap does not cross. A comma before the auxiliary is an aside.
+    "can"/"could" are not auxiliaries here. "too late" after the auxiliary
+    is not this scan.     "It's never too late to cancel" is not this scan.
+    """
+    if "never" not in text and "nor" not in text and "neither" not in text:
+        return False
+
+    if (
+        re.search(
+            r"(?<!\w)(?:never|nor|neither)(?!\w)"
+            r"(?:\s+(?:again|ever)\b){0,2}"
+            r"(?!\s*,)"
+            r"\s+(?:should|would|will|shall|must|do|does|did|am|is|are|was|were)(?!\w)",
+            text,
+        )
+        is None
+    ):
+        return False
+
+    keyword_pattern = _keyword_pattern(keyword)
+    determiner = rf"(?:{SPEECH_ACT_NOUN_OBJECT_DETERMINER_PATTERN}\s+)?"
+    prefix = NEGATIVE_AUXILIARY_INVERSION_PREFIX_PATTERN
+    if re.search(
+        rf"(?<!\w){prefix}{NEGATION_TARGET_GAP_PATTERN}\s+{determiner}{keyword_pattern}",
+        text,
+    ):
+        return True
+
+    if re.search(
+        rf"(?<!\w){prefix}"
+        rf"(?:\s+{NEGATION_ADVERB_PATTERN}){{0,2}}\s+"
+        rf"{DIRECT_OBJECT_NEGATION_VERB_PATTERN}\s+"
+        rf"{DIRECT_OBJECT_PRE_NOUN_PATTERN}"
+        rf"{keyword_pattern}",
+        text,
+    ):
+        return True
+
+    action_keyword_pattern = rf"(?:{determiner}(?:{_action_keyword_alternation()}))"
+    for previous_keyword in _action_keywords():
+        if previous_keyword == keyword:
+            continue
+
+        previous_pattern = _keyword_pattern(previous_keyword)
+        if re.search(
+            rf"(?<!\w){prefix}{NEGATION_TARGET_GAP_PATTERN}\s+"
+            rf"{determiner}{previous_pattern}"
+            rf"{ACTION_CHOICE_CONJUNCTION_PATTERN}{determiner}{keyword_pattern}",
+            text,
+        ):
+            return True
+
+        if re.search(
+            rf"(?<!\w){prefix}{NEGATION_TARGET_GAP_PATTERN}\s+"
+            rf"{determiner}{previous_pattern}"
+            rf"{NEGATED_OBJECT_GAP_PATTERN}"
+            rf"{ACTION_CHOICE_CONJUNCTION_PATTERN}"
+            rf"{determiner}{keyword_pattern}",
+            text,
+        ):
+            return True
+
+    list_tail_patterns = (
+        rf"(?:\s*,\s*{action_keyword_pattern})*"
+        rf"\s*,?\s+(?:or|nor|and)\s+{action_keyword_pattern}",
+        rf"(?:\s*,\s*{action_keyword_pattern}){{2,}}",
+    )
+    for previous_keyword in _action_keywords():
+        if previous_keyword == keyword:
+            continue
+
+        for list_tail_pattern in list_tail_patterns:
+            for match in re.finditer(
+                rf"(?<!\w){prefix}{NEGATION_TARGET_GAP_PATTERN}\s+"
+                rf"{determiner}{_keyword_pattern(previous_keyword)}"
+                rf"(?P<tail>{list_tail_pattern})",
+                text,
+            ):
+                if re.search(keyword_pattern, match.group("tail")):
+                    return True
+
+    return False
+
+
 def _has_negation_before_keyword(text: str, keyword: str) -> bool:
     if _has_out_of_the_question_refusal(text, keyword):
         return True
@@ -5226,6 +5340,9 @@ def _has_negation_before_keyword(text: str, keyword: str) -> bool:
         return True
 
     if _has_no_way_inversion_before_keyword(text, keyword):
+        return True
+
+    if _has_negative_auxiliary_inversion_before_keyword(text, keyword):
         return True
 
     if _has_dare_refusal_before_keyword(text, keyword):
