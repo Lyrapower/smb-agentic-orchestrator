@@ -11505,6 +11505,100 @@ class RouterTests(unittest.TestCase):
 
                 self.assertEqual(intent, expected_intent)
 
+    def test_neither_nor_action_does_not_route_to_action(self) -> None:
+        examples = (
+            "I will neither cancel nor reschedule",
+            "I will neither cancel nor reschedule my appointment",
+            "I will neither cancel nor book",
+            "I will neither cancel nor book a new appointment",
+            "I will neither book a new appointment nor cancel",
+            "Neither a new appointment nor a cancellation",
+            "Neither cancel nor reschedule",
+            "Please neither cancel nor reschedule",
+            "I neither want to cancel nor reschedule",
+            "I neither want to cancel nor to reschedule",
+            "I want neither to cancel nor to reschedule",
+            "I'm neither going to cancel nor reschedule",
+            "I am neither going to cancel nor going to reschedule",
+            "I will neither call off my appointment nor postpone",
+            "Neither cancel my appointment nor reschedule it",
+            "I will neither cancel or reschedule",
+            "I will neither cancel nor wait",
+            "We must neither cancel nor reschedule",
+            "You should neither cancel nor book",
+            "They will neither reschedule nor cancel",
+            "I shall neither cancel nor reschedule",
+            "Neither cancel, nor reschedule, nor book",
+            "I will neither cancel, nor reschedule, nor book",
+            "I will neither cancel, reschedule, nor book",
+            "I will neither cancel or reschedule or book",
+            "Do neither cancel nor reschedule",
+            "Please do neither cancel nor reschedule",
+            "Ask them to neither cancel nor reschedule",
+            "Tell them neither to cancel nor to reschedule",
+            "I want neither the cancellation nor the reschedule",
+            "I neither need the cancellation nor a reschedule",
+            "NEITHER CANCEL NOR RESCHEDULE",
+            "I will neither cancel nor reschedule!",
+            "Neither will I cancel",
+            "Nor will I cancel",
+            "Never will I cancel",
+            "I won't cancel nor reschedule",
+            "No way on God's good green earth will I cancel",
+        )
+
+        for text in examples:
+            with self.subTest(text=text):
+                intent, _ = route_intent(text)
+
+                self.assertEqual(intent, "no_action")
+
+    def test_neither_nor_action_phrases_that_are_not_this_refusal_still_route(
+        self,
+    ) -> None:
+        examples = (
+            ("Neither, please cancel", "cancel"),
+            ("Neither please cancel", "cancel"),
+            ("Me neither, please cancel", "cancel"),
+            ("Me neither. Please cancel", "cancel"),
+            ("Neither late nor early, please cancel", "cancel"),
+            ("Neither rain nor snow, please cancel", "cancel"),
+            ("Neither the weather nor traffic, please cancel", "cancel"),
+            ("Neither John nor I will cancel", "cancel"),
+            ("Neither of us will cancel", "cancel"),
+            ("Neither the doctor nor the nurse will cancel", "cancel"),
+            ("Neither the doctor nor the nurse, please cancel", "cancel"),
+            ("I will cancel neither", "cancel"),
+            ("I will cancel neither the appointment nor the follow-up", "cancel"),
+            ("I will cancel, neither reschedule", "reschedule"),
+            ("Either cancel or reschedule", "reschedule"),
+            ("Please either cancel or reschedule", "reschedule"),
+            ("I will either cancel or reschedule", "reschedule"),
+            ("I'm not going to either cancel or reschedule", "reschedule"),
+            ("I don't want to either cancel or reschedule", "reschedule"),
+            ("Don't either cancel or reschedule", "reschedule"),
+            ("I will neither cancel nor wait, please reschedule", "reschedule"),
+            ("Please cancel, I will neither reschedule nor book", "cancel"),
+            ("I will neither reschedule nor book, please cancel", "cancel"),
+            ("Please cancel. I will neither reschedule nor book.", "cancel"),
+            ("I will neither cancel nor reschedule, please book", "schedule"),
+            ("Please book, I will neither cancel nor reschedule", "schedule"),
+            ("Never, please cancel", "cancel"),
+            ("Never will I cancel, please reschedule", "reschedule"),
+            ("Please cancel, never will I reschedule", "cancel"),
+            ("No way on God's very good green earth will I cancel", "cancel"),
+            ("The hell will I cancel", "cancel"),
+            ("Come hell or high water I will cancel", "cancel"),
+            ("Please cancel my appointment", "cancel"),
+            ("I want a new appointment", "schedule"),
+        )
+
+        for text, expected_intent in examples:
+            with self.subTest(text=text):
+                intent, _ = route_intent(text)
+
+                self.assertEqual(intent, expected_intent)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1706,6 +1706,30 @@ NEGATIVE_AUXILIARY_INVERSION_PREFIX_PATTERN = (
     rf"(?:\s+{UNDER_NO_CIRCUMSTANCES_SUBJECT_TOKEN_PATTERN}){{0,3}})?"
     r"(?:\s+ever\b)?"
 )
+# "I will neither cancel nor reschedule" / "I will neither cancel nor book"
+# coordinates the actions themselves. The auxiliary-inversion scan does not
+# own this: the next word is the action, not an auxiliary. "not cancel nor
+# reschedule" is already NEGATION_PREFIX_PATTERN plus a conjunction, but
+# "neither" is not a negation prefix, so both keywords stayed live and
+# /execute preferred the refused reschedule, or cancelled when the other
+# conjunct was "book". A comma immediately after "neither" is an aside
+# ("Neither, please cancel", "Me neither, please cancel"). Subject
+# correlatives are not this scan ("Neither John nor I will cancel",
+# "Neither of us will cancel"): the next word is not an action. There is
+# no suffix scan ("I will cancel neither"). Do not add "neither" to
+# NEGATION_PREFIX_PATTERN. Do not fast-reject on bare "neither", bare
+# "nor", or bare "or". Not "either ... or" ("Either cancel or reschedule"
+# stays a choice). Not "I'm not going to either cancel or reschedule".
+NEITHER_NOR_BRIDGE_PATTERN = (
+    r"(?:going\s+to|gonna|wanna|"
+    r"(?:want|wants|wanted|wanting|need|needs|needed|needing)\s+to|"
+    r"to)"
+)
+NEITHER_NOR_NOUN_VERB_PATTERN = r"(?:want|wants|wanted|need|needs|needed)"
+NEITHER_NOR_OBJECT_TOKEN_PATTERN = (
+    r"(?!(?:to|but|however|instead|yet|please|or|nor|and)\b)"
+    r"[a-z0-9']+(?:[.-][a-z0-9']+)*"
+)
 # "The cancellation is out of the question" and "It's out of the question to
 # cancel" are refusals. The idiom itself is the prohibition, so it does not
 # belong in NEGATION_EMPHASIS_PATTERN or NEGATION_PREFIX_PATTERN: "not" /
@@ -5266,6 +5290,54 @@ def _has_negative_auxiliary_inversion_before_keyword(text: str, keyword: str) ->
     return False
 
 
+def _has_neither_nor_action_before_keyword(text: str, keyword: str) -> bool:
+    """True when an action is a conjunct of "neither ... nor/or ...".
+
+    "I will neither cancel nor reschedule" rules out both actions. The
+    auxiliary-inversion scan does not match because the next word is the
+    action. A comma right after "neither" is an aside. The first conjunct
+    must be an action, so "Neither John nor I will cancel" stays out.
+    """
+    if "neither" not in text:
+        return False
+
+    if re.search(r"(?<!\w)neither(?!\w)(?!\s*,)", text) is None:
+        return False
+
+    if re.search(r"(?<!\w)(?:nor|or)(?!\w)", text) is None:
+        return False
+
+    keyword_pattern = _keyword_pattern(keyword)
+    adverb = NEGATION_ADVERB_PATTERN
+    determiner = SPEECH_ACT_NOUN_OBJECT_DETERMINER_PATTERN
+    conjunct = (
+        rf"(?:(?:{NEITHER_NOR_BRIDGE_PATTERN})\s+)?"
+        rf"(?:(?:{NEITHER_NOR_NOUN_VERB_PATTERN})\s+)?"
+        rf"(?:(?:{determiner})\s+)?"
+        rf"(?:{_action_keyword_alternation()})"
+        rf"(?:\s+{NEITHER_NOR_OBJECT_TOKEN_PATTERN}){{0,6}}"
+    )
+    generic = (
+        rf"(?:to\s+)?"
+        rf"(?:(?:{determiner})\s+)?"
+        rf"{NEITHER_NOR_OBJECT_TOKEN_PATTERN}"
+        rf"(?:\s+{NEITHER_NOR_OBJECT_TOKEN_PATTERN}){{0,5}}"
+    )
+    tail = rf"(?:{conjunct}|{generic})"
+    span = (
+        r"(?<!\w)neither(?!\w)(?!\s*,)"
+        rf"(?:\s+{adverb}){{0,2}}\s+"
+        rf"{conjunct}"
+        rf"(?:\s*,\s+{conjunct})*"
+        rf"(?:\s*,?\s+(?:nor|or)(?!\w)(?:\s+{adverb}){{0,2}}\s+{tail})+"
+    )
+    for match in re.finditer(span, text):
+        if re.search(keyword_pattern, match.group(0)):
+            return True
+
+    return False
+
+
 def _has_negation_before_keyword(text: str, keyword: str) -> bool:
     if _has_out_of_the_question_refusal(text, keyword):
         return True
@@ -5343,6 +5415,9 @@ def _has_negation_before_keyword(text: str, keyword: str) -> bool:
         return True
 
     if _has_negative_auxiliary_inversion_before_keyword(text, keyword):
+        return True
+
+    if _has_neither_nor_action_before_keyword(text, keyword):
         return True
 
     if _has_dare_refusal_before_keyword(text, keyword):
