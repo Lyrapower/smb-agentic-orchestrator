@@ -1719,7 +1719,8 @@ NEGATIVE_AUXILIARY_INVERSION_PREFIX_PATTERN = (
 # no suffix scan ("I will cancel neither"). Do not add "neither" to
 # NEGATION_PREFIX_PATTERN. Do not fast-reject on bare "neither", bare
 # "nor", or bare "or". Not "either ... or" ("Either cancel or reschedule"
-# stays a choice). Not "I'm not going to either cancel or reschedule".
+# stays a choice). "I'm not going to either cancel or reschedule" is the
+# not-either-or scan, not this one.
 NEITHER_NOR_BRIDGE_PATTERN = (
     r"(?:going\s+to|gonna|wanna|"
     r"(?:want|wants|wanted|wanting|need|needs|needed|needing)\s+to|"
@@ -1730,6 +1731,30 @@ NEITHER_NOR_OBJECT_TOKEN_PATTERN = (
     r"(?!(?:to|but|however|instead|yet|please|or|nor|and)\b)"
     r"[a-z0-9']+(?:[.-][a-z0-9']+)*"
 )
+# "I'm not going to either cancel or reschedule" / "Don't either cancel or
+# book" puts "either" between a real negation and the action. "either" is
+# not a gap token, so the shared prefix never reaches the keyword and
+# /execute performed the refused action ("I'm not going to either cancel
+# or book" cancelled; "I'm not going to either cancel or book a new
+# appointment" booked). Bare "Either cancel or reschedule" is a choice.
+# A comma immediately after "either" is an aside ("Not either, please
+# cancel"). A comma between the negation and "either" is an aside
+# ("Don't, either cancel or reschedule"). "can't" / "cannot" are ability,
+# not this scan. The neither/nor scan does not own this. Not a suffix
+# scan ("I will cancel either way"). Do not add "either" to
+# NEGATION_PREFIX_PATTERN. Do not fast-reject on bare "either" or bare "or".
+NOT_EITHER_OR_BEFORE_BRIDGE_PATTERN = (
+    r"(?:going\s+to|gonna|wanna|about\s+to|"
+    r"(?:want|wants|wanted|wanting|need|needs|needed|needing|"
+    r"plan|plans|planned|planning|intend|intends|intended|intending|"
+    r"try|trying|hope|hopes|hoped|hoping|mean|meant|meaning|"
+    r"wish|wishes|wished|like|likes|"
+    r"supposed|willing|ready|prepared)\s+to|"
+    r"want|wants|wanted|need|needs|needed|plan|plans|intend|intends|"
+    r"hope|hopes|wish|wishes|like|likes|"
+    r"to)"
+)
+_NOT_EITHER_OR_SPAN_RE: re.Pattern[str] | None = None
 # "The cancellation is out of the question" and "It's out of the question to
 # cancel" are refusals. The idiom itself is the prohibition, so it does not
 # belong in NEGATION_EMPHASIS_PATTERN or NEGATION_PREFIX_PATTERN: "not" /
@@ -5338,6 +5363,83 @@ def _has_neither_nor_action_before_keyword(text: str, keyword: str) -> bool:
     return False
 
 
+def _not_either_or_span_re() -> re.Pattern[str]:
+    """Compiled once. The span is the same for every keyword."""
+    global _NOT_EITHER_OR_SPAN_RE
+    if _NOT_EITHER_OR_SPAN_RE is not None:
+        return _NOT_EITHER_OR_SPAN_RE
+
+    adverb = NEGATION_ADVERB_PATTERN
+    determiner = SPEECH_ACT_NOUN_OBJECT_DETERMINER_PATTERN
+    conjunct = (
+        rf"(?:(?:{NEITHER_NOR_BRIDGE_PATTERN})\s+)?"
+        rf"(?:(?:{NEITHER_NOR_NOUN_VERB_PATTERN})\s+)?"
+        rf"(?:(?:{determiner})\s+)?"
+        rf"(?:{_action_keyword_alternation()})"
+        rf"(?:\s+{NEITHER_NOR_OBJECT_TOKEN_PATTERN}){{0,6}}"
+    )
+    generic = (
+        rf"(?:to\s+)?"
+        rf"(?:(?:{determiner})\s+)?"
+        rf"{NEITHER_NOR_OBJECT_TOKEN_PATTERN}"
+        rf"(?:\s+{NEITHER_NOR_OBJECT_TOKEN_PATTERN}){{0,5}}"
+    )
+    item = rf"(?:{conjunct}|{generic})"
+    _NOT_EITHER_OR_SPAN_RE = re.compile(
+        rf"(?<!\w){NEGATION_PREFIX_PATTERN}"
+        rf"(?:\s+{adverb}){{0,2}}"
+        rf"(?:\s+{NOT_EITHER_OR_BEFORE_BRIDGE_PATTERN})?"
+        rf"(?:\s+{adverb}){{0,2}}"
+        r"\s+either(?!\w)(?!\s*,)"
+        rf"(?:\s+{adverb}){{0,2}}\s+"
+        rf"{item}"
+        rf"(?:\s*,\s+{item})*"
+        rf"(?:\s*,?\s+(?:or|nor)(?!\w)(?:\s+{adverb}){{0,2}}\s+{item})+"
+    )
+    return _NOT_EITHER_OR_SPAN_RE
+
+
+def _has_not_either_or_action_before_keyword(text: str, keyword: str) -> bool:
+    """True when negation scopes over "either ... or/nor ...".
+
+    "I'm not going to either cancel or book" rules out both actions. The
+    shared gap does not cross "either", and the neither/nor scan does not
+    match because the word is "either". A comma right after "either", or
+    between the negation and "either", is an aside. "can't"/"cannot" are
+    not this scan. Bare "Either cancel or reschedule" stays a choice.
+    """
+    if "either" not in text:
+        return False
+
+    # "neither" contains the letters "either". Only a standalone word counts.
+    if re.search(r"(?<!\w)either(?!\w)", text) is None:
+        return False
+
+    if re.search(r"(?<!\w)either(?!\w)(?!\s*,)", text) is None:
+        return False
+
+    if re.search(r"(?<!\w)(?:or|nor)(?!\w)", text) is None:
+        return False
+
+    if re.search(
+        r"(?<!\w)(?:not|never|no\s+longer|don't|dont|donot|doesn't|doesnt|"
+        r"won't|wont|shouldn't|shouldnt|mustn't|mustnt|needn't|neednt|"
+        r"shan't|shant|oughtn't|oughtnt|daren't|darent|mayn't|maynt|"
+        r"mightn't|mightnt|wouldn't|wouldnt|couldn't|couldnt|didn't|didnt|"
+        r"wasn't|wasnt|weren't|werent|haven't|havent|hadn't|hadnt|"
+        r"hasn't|hasnt|isn't|isnt|aren't|arent|ain't|aint)(?!\w)",
+        text,
+    ) is None:
+        return False
+
+    keyword_pattern = _keyword_pattern(keyword)
+    for match in _not_either_or_span_re().finditer(text):
+        if re.search(keyword_pattern, match.group(0)):
+            return True
+
+    return False
+
+
 def _has_negation_before_keyword(text: str, keyword: str) -> bool:
     if _has_out_of_the_question_refusal(text, keyword):
         return True
@@ -5418,6 +5520,9 @@ def _has_negation_before_keyword(text: str, keyword: str) -> bool:
         return True
 
     if _has_neither_nor_action_before_keyword(text, keyword):
+        return True
+
+    if _has_not_either_or_action_before_keyword(text, keyword):
         return True
 
     if _has_dare_refusal_before_keyword(text, keyword):
