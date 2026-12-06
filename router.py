@@ -1741,7 +1741,8 @@ NEITHER_NOR_OBJECT_TOKEN_PATTERN = (
 # cancel"). A comma between the negation and "either" is an aside
 # ("Don't, either cancel or reschedule"). "can't" / "cannot" are ability,
 # not this scan. The neither/nor scan does not own this. Not a suffix
-# scan ("I will cancel either way"). Do not add "either" to
+# scan ("I will cancel either way"). "I refuse to either cancel or book"
+# is the speech-act either/or scan, not this one. Do not add "either" to
 # NEGATION_PREFIX_PATTERN. Do not fast-reject on bare "either" or bare "or".
 NOT_EITHER_OR_BEFORE_BRIDGE_PATTERN = (
     r"(?:going\s+to|gonna|wanna|about\s+to|"
@@ -1755,6 +1756,27 @@ NOT_EITHER_OR_BEFORE_BRIDGE_PATTERN = (
     r"to)"
 )
 _NOT_EITHER_OR_SPAN_RE: re.Pattern[str] | None = None
+# "I refuse to either cancel or book" / "I forbid you to either cancel or
+# reschedule" / "God forbid you either cancel or book" put "either" between
+# a speech-act verb and the action. The speech-act prefix ends at "to" /
+# "from" (or at the god-forbid head), and "either" is not a gap token, so
+# the existing speech-act conjunction never reaches the keyword. /execute
+# performed the refused action ("I refuse to either cancel or book"
+# cancelled; "I refuse to either cancel or book a new appointment" booked).
+# The not-either-or scan does not own this: "refuse" / "decline" / "forbid"
+# are not negation prefixes. "Don't refuse to either cancel or reschedule"
+# negates the speech act and stays a choice. A comma after "either", or
+# between the verb and "either", is an aside ("I refuse, either cancel or
+# reschedule", "I refuse to either, please cancel"). "I refuse you to
+# either cancel or book" is not a refusal. Not a suffix scan ("I refuse to
+# cancel either way"). Do not add these verbs to NEGATION_PREFIX_PATTERN.
+# Do not fast-reject on bare "either", bare "or", or bare "nor".
+SPEECH_ACT_EITHER_OBJECT_TOKEN_PATTERN = (
+    r"(?!(?:to|from|but|however|instead|yet|please|not|either|or|nor|and)\b)"
+    r"(?:(?:mr|mrs|ms|dr)\.|[a-z0-9']+(?:[.-][a-z0-9']+)*)"
+)
+_SPEECH_ACT_EITHER_OR_REFUSE_RE: re.Pattern[str] | None = None
+_SPEECH_ACT_EITHER_OR_FORBID_RE: re.Pattern[str] | None = None
 # "The cancellation is out of the question" and "It's out of the question to
 # cancel" are refusals. The idiom itself is the prohibition, so it does not
 # belong in NEGATION_EMPHASIS_PATTERN or NEGATION_PREFIX_PATTERN: "not" /
@@ -5440,6 +5462,105 @@ def _has_not_either_or_action_before_keyword(text: str, keyword: str) -> bool:
     return False
 
 
+def _speech_act_either_or_res() -> tuple[re.Pattern[str], re.Pattern[str]]:
+    """Compiled once. Refuse/decline cannot take an object before "to"."""
+    global _SPEECH_ACT_EITHER_OR_REFUSE_RE, _SPEECH_ACT_EITHER_OR_FORBID_RE
+    if (
+        _SPEECH_ACT_EITHER_OR_REFUSE_RE is not None
+        and _SPEECH_ACT_EITHER_OR_FORBID_RE is not None
+    ):
+        return _SPEECH_ACT_EITHER_OR_REFUSE_RE, _SPEECH_ACT_EITHER_OR_FORBID_RE
+
+    adverb = NEGATION_ADVERB_PATTERN
+    determiner = SPEECH_ACT_NOUN_OBJECT_DETERMINER_PATTERN
+    conjunct = (
+        rf"(?:(?:{NEITHER_NOR_BRIDGE_PATTERN})\s+)?"
+        rf"(?:(?:{NEITHER_NOR_NOUN_VERB_PATTERN})\s+)?"
+        rf"(?:(?:{determiner})\s+)?"
+        rf"(?:{_action_keyword_alternation()})"
+        rf"(?:\s+{NEITHER_NOR_OBJECT_TOKEN_PATTERN}){{0,6}}"
+    )
+    generic = (
+        rf"(?:to\s+)?"
+        rf"(?:(?:{determiner})\s+)?"
+        rf"{NEITHER_NOR_OBJECT_TOKEN_PATTERN}"
+        rf"(?:\s+{NEITHER_NOR_OBJECT_TOKEN_PATTERN}){{0,5}}"
+    )
+    item = rf"(?:{conjunct}|{generic})"
+    tail = (
+        rf"(?:\s+{adverb}){{0,2}}\s+"
+        rf"{item}"
+        rf"(?:\s*,\s+{item})*"
+        rf"(?:\s*,?\s+(?:or|nor)(?!\w)(?:\s+{adverb}){{0,2}}\s+{item})+"
+    )
+    # "refuse either to cancel" / "refuse either the cancellation" and
+    # "refuse to either cancel". "either" stays attached to the verb; a
+    # comma cannot sit between them.
+    refuse_head = (
+        rf"(?:"
+        rf"\s+either(?!\w)(?!\s*,)(?:\s+to\b)?"
+        rf"|"
+        rf"(?:\s+{adverb}){{0,2}}\s+to\b"
+        rf"(?:\s+{adverb}){{0,2}}\s+either(?!\w)(?!\s*,)"
+        rf")"
+    )
+    obj = SPEECH_ACT_EITHER_OBJECT_TOKEN_PATTERN
+    # Forbid may take an object ("forbid you to either", "forbidden from
+    # either", "God forbid you either"). Refuse/decline may not.
+    forbid_head = (
+        rf"(?:"
+        rf"(?:\s+{obj}){{0,6}}\s+either(?!\w)(?!\s*,)(?:\s+(?:to|from)\b)?"
+        rf"|"
+        rf"(?:\s+{obj}){{0,6}}(?:\s+{adverb}){{0,2}}\s+(?:to|from)\b"
+        rf"(?:\s+{adverb}){{0,2}}\s+either(?!\w)(?!\s*,)"
+        rf")"
+    )
+    _SPEECH_ACT_EITHER_OR_REFUSE_RE = re.compile(rf"^{refuse_head}{tail}")
+    _SPEECH_ACT_EITHER_OR_FORBID_RE = re.compile(rf"^{forbid_head}{tail}")
+    return _SPEECH_ACT_EITHER_OR_REFUSE_RE, _SPEECH_ACT_EITHER_OR_FORBID_RE
+
+
+def _speech_act_verb_is_forbid(text: str, verb_end: int) -> bool:
+    return (
+        re.search(
+            r"(?<!\w)(?:forbidding|forbids|forbade|forbidden|forbid)$",
+            text[:verb_end],
+        )
+        is not None
+    )
+
+
+def _has_speech_act_either_or_action_before_keyword(text: str, keyword: str) -> bool:
+    """True when a speech act scopes over "either ... or/nor ...".
+
+    "I refuse to either cancel or book" rules out both actions. The
+    speech-act gap does not cross "either", and the not-either-or scan does
+    not match because "refuse" is not a negation prefix. A comma right after
+    "either", or between the verb and "either", is an aside. A negated
+    speech act ("Don't refuse to either cancel or book") stays executable.
+    """
+    if not _has_speech_act_refusal_marker(text):
+        return False
+
+    # "neither" contains the letters "either". Only a standalone word counts,
+    # and a comma immediately after it is an aside.
+    if re.search(r"(?<!\w)either(?!\w)(?!\s*,)", text) is None:
+        return False
+
+    if re.search(r"(?<!\w)(?:or|nor)(?!\w)", text) is None:
+        return False
+
+    refuse_re, forbid_re = _speech_act_either_or_res()
+    keyword_pattern = _keyword_pattern(keyword)
+    for end in _unnegated_speech_act_verb_ends(text):
+        pattern = forbid_re if _speech_act_verb_is_forbid(text, end) else refuse_re
+        match = pattern.match(text[end:])
+        if match is not None and re.search(keyword_pattern, match.group(0)):
+            return True
+
+    return False
+
+
 def _has_negation_before_keyword(text: str, keyword: str) -> bool:
     if _has_out_of_the_question_refusal(text, keyword):
         return True
@@ -5523,6 +5644,9 @@ def _has_negation_before_keyword(text: str, keyword: str) -> bool:
         return True
 
     if _has_not_either_or_action_before_keyword(text, keyword):
+        return True
+
+    if _has_speech_act_either_or_action_before_keyword(text, keyword):
         return True
 
     if _has_dare_refusal_before_keyword(text, keyword):

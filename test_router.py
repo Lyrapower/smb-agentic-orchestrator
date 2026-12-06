@@ -11716,6 +11716,129 @@ class RouterTests(unittest.TestCase):
 
                 self.assertEqual(intent, expected_intent)
 
+    def test_speech_act_either_or_action_does_not_route_to_action(self) -> None:
+        examples = (
+            "I refuse to either cancel or reschedule",
+            "I refuse to either cancel or reschedule my appointment",
+            "I refuse to either cancel or book",
+            "I refuse to either cancel or book a new appointment",
+            "I refuse to either book a new appointment or cancel",
+            "I refuse to either book or cancel",
+            "I decline to either cancel or reschedule",
+            "I decline to either reschedule or book",
+            "We refuse to either cancel or book",
+            "He refuses to either cancel or reschedule",
+            "She declined to either cancel or book",
+            "They are refusing to either cancel or reschedule",
+            "I would refuse to either cancel or reschedule",
+            "I must refuse to either cancel or book",
+            "Please refuse to either cancel or reschedule",
+            "I am refusing to either cancel or book a new appointment",
+            "I refuse either to cancel or to reschedule",
+            "I refuse either to cancel or reschedule",
+            "I decline either to book or to cancel",
+            "I refuse either the cancellation or the reschedule",
+            "I decline either the cancellation or a reschedule",
+            "I forbid you to either cancel or book",
+            "I forbid you to either cancel or reschedule",
+            "I forbid them to either book a new appointment or cancel",
+            "I forbid you from either the cancellation or the reschedule",
+            "You are forbidden to either cancel or reschedule",
+            "You are forbidden from either the cancellation or the reschedule",
+            "Forbidden to either cancel or book",
+            "I forbid either the cancellation or the reschedule",
+            "God forbid you either cancel or reschedule",
+            "God forbid you either cancel or book",
+            "Heaven forbid that we should either cancel or reschedule",
+            "Heaven forbid that anyone should either cancel or book",
+            "God forbid you should either cancel or book a new appointment",
+            "I forbid Dr. Smith to either cancel or reschedule",
+            "I refuse to either call off my appointment or postpone",
+            "I refuse to either cancel, reschedule, or book",
+            "I refuse to either cancel or reschedule or book",
+            "I refuse to either cancel nor book",
+            "I refuse to either cancel or wait",
+            "I refuse to either wait or cancel",
+            "I refuse to really either cancel or reschedule",
+            "I refuse to either really cancel or reschedule",
+            "REFUSE TO EITHER CANCEL OR BOOK",
+            "I refuse to either cancel or reschedule!",
+            "I said I refuse to either cancel or book",
+            "Tell them I refuse to either cancel or reschedule",
+            "I'm not going to either cancel or book",
+            "I will neither cancel nor book",
+            "Never will I cancel",
+        )
+
+        for text in examples:
+            with self.subTest(text=text):
+                intent, _ = route_intent(text)
+
+                self.assertEqual(intent, "no_action")
+
+    def test_speech_act_either_or_phrases_that_are_not_this_refusal_still_route(
+        self,
+    ) -> None:
+        examples = (
+            ("Don't refuse to either cancel or reschedule", "reschedule"),
+            ("Don't refuse to either cancel or book", "cancel"),
+            ("Please do not refuse to either cancel or reschedule", "reschedule"),
+            ("Never refuse to either cancel or book", "cancel"),
+            ("I can't refuse to either cancel or book", "cancel"),
+            ("I cannot refuse to either cancel or reschedule", "reschedule"),
+            ("I cannot refuse to either cancel or book", "cancel"),
+            ("I'm not able to refuse to either cancel or book", "cancel"),
+            ("I'm not going to refuse to either cancel or book", "cancel"),
+            ("I don't want to refuse to either cancel or reschedule", "reschedule"),
+            ("I won't refuse to either cancel or book", "cancel"),
+            ("Don't you refuse to either cancel or reschedule", "reschedule"),
+            ("I refuse, either cancel or reschedule", "reschedule"),
+            ("I refuse, please cancel", "cancel"),
+            ("I refuse to either, please cancel", "cancel"),
+            ("Either cancel or reschedule", "reschedule"),
+            ("Please either cancel or reschedule", "reschedule"),
+            ("I refuse you to either cancel or book", "cancel"),
+            ("I refuse to see either John or Mary, please cancel", "cancel"),
+            ("I refuse to cancel, either reschedule or book", "reschedule"),
+            ("Please cancel. Either reschedule or book", "reschedule"),
+            ("I refuse to either cancel or wait, please reschedule", "reschedule"),
+            ("Please cancel, I refuse to either reschedule or book", "cancel"),
+            ("I refuse to either reschedule or book, please cancel", "cancel"),
+            ("I refuse to either cancel or reschedule, please book", "schedule"),
+            ("Please book, I refuse to either cancel or reschedule", "schedule"),
+            ("I refuse to either cancel or book, please reschedule", "reschedule"),
+            ("Please reschedule, I refuse to either cancel or book", "reschedule"),
+            ("God forbid, please cancel", "cancel"),
+            ("God forbid you, please cancel", "cancel"),
+            ("I forbid you, please cancel", "cancel"),
+            ("I forbid, either cancel or reschedule", "reschedule"),
+            ("forbidding weather, please cancel", "cancel"),
+            ("Never refuse the cancellation", "cancel"),
+            ("Don't refuse to cancel", "cancel"),
+            ("I refuse to cancel or reschedule", "no_action"),
+            ("I refuse to cancel either way", "no_action"),
+            ("I can't either cancel or book", "cancel"),
+            ("I cannot either cancel or reschedule", "reschedule"),
+            ("Don't either cancel or reschedule", "no_action"),
+            ("Don't forget to either cancel or reschedule", "reschedule"),
+            ("Under no circumstances either cancel or book", "cancel"),
+            ("I have no intention to either cancel or book", "cancel"),
+            ("There's no way to either cancel or book", "cancel"),
+            ("Neither of us will cancel", "cancel"),
+            ("Neither John nor I will cancel", "cancel"),
+            ("No way on God's very good green earth will I cancel", "cancel"),
+            ("The hell will I cancel", "cancel"),
+            ("Come hell or high water I will cancel", "cancel"),
+            ("Please cancel my appointment", "cancel"),
+            ("I want a new appointment", "schedule"),
+        )
+
+        for text, expected_intent in examples:
+            with self.subTest(text=text):
+                intent, _ = route_intent(text)
+
+                self.assertEqual(intent, expected_intent)
+
 
 if __name__ == "__main__":
     unittest.main()
