@@ -11821,11 +11821,104 @@ class RouterTests(unittest.TestCase):
             ("I cannot either cancel or reschedule", "reschedule"),
             ("Don't either cancel or reschedule", "no_action"),
             ("Don't forget to either cancel or reschedule", "reschedule"),
-            ("Under no circumstances either cancel or book", "cancel"),
+            ("Under no circumstances either cancel or book", "no_action"),
             ("I have no intention to either cancel or book", "cancel"),
             ("There's no way to either cancel or book", "cancel"),
             ("Neither of us will cancel", "cancel"),
             ("Neither John nor I will cancel", "cancel"),
+            ("No way on God's very good green earth will I cancel", "cancel"),
+            ("The hell will I cancel", "cancel"),
+            ("Come hell or high water I will cancel", "cancel"),
+            ("Please cancel my appointment", "cancel"),
+            ("I want a new appointment", "schedule"),
+        )
+
+        for text, expected_intent in examples:
+            with self.subTest(text=text):
+                intent, _ = route_intent(text)
+
+                self.assertEqual(intent, expected_intent)
+
+    def test_prohibitive_either_or_action_does_not_route_to_action(self) -> None:
+        examples = (
+            "Under no circumstances either cancel or book",
+            "Under no circumstances either cancel or reschedule",
+            "Under no circumstances either cancel or reschedule my appointment",
+            "Under no circumstances either cancel or book a new appointment",
+            "Under no circumstances either book a new appointment or cancel",
+            "Under no circumstances either book or cancel",
+            "Under no circumstances, either cancel or reschedule",
+            "Under no circumstances\u2014either cancel or book",
+            "In no way either cancel or reschedule",
+            "In no circumstances either cancel or book",
+            "On no account either cancel or book",
+            "On no account either cancel or reschedule",
+            "By no means either cancel or reschedule",
+            "By no means either cancel or book",
+            "Over my dead body either cancel or book",
+            "At no time either cancel or reschedule",
+            "In no way, shape, or form either cancel or book",
+            "Under no circumstances am I going to either cancel or book",
+            "Under no circumstances am I going to either cancel or reschedule",
+            "Under no circumstances am I going to either book a new appointment or cancel",
+            "Under no circumstances want to either cancel or book",
+            "Under no circumstances going to either cancel or reschedule",
+            "Under no circumstances either really cancel or reschedule",
+            "Under no circumstances really either cancel or book",
+            "Under no circumstances either the cancellation or the reschedule",
+            "Under no circumstances either cancel, reschedule, or book",
+            "Under no circumstances either cancel or reschedule or book",
+            "Under no circumstances either cancel nor book",
+            "Under no circumstances either cancel or wait",
+            "Under no circumstances either wait or cancel",
+            "UNDER NO CIRCUMSTANCES EITHER CANCEL OR BOOK",
+            "Under no circumstances will I either cancel or reschedule",
+            "Under no circumstances should you either cancel or book",
+            "I'm not going to either cancel or book",
+            "I refuse to either cancel or book",
+            "I will neither cancel nor book",
+            "Never will I cancel",
+        )
+
+        for text in examples:
+            with self.subTest(text=text):
+                intent, _ = route_intent(text)
+
+                self.assertEqual(intent, "no_action")
+
+    def test_prohibitive_either_or_phrases_that_are_not_this_refusal_still_route(
+        self,
+    ) -> None:
+        examples = (
+            ("Either cancel or reschedule", "reschedule"),
+            ("Please either cancel or reschedule", "reschedule"),
+            ("Under no circumstances, please cancel", "cancel"),
+            ("Under no circumstances, please either cancel or reschedule", "reschedule"),
+            ("Under no circumstances either, please cancel", "cancel"),
+            ("Under no circumstances, either, please cancel", "cancel"),
+            ("Under no circumstances I will either cancel or book", "cancel"),
+            ("Under no circumstances I will either cancel or reschedule", "reschedule"),
+            ("Under no circumstances can I either cancel or book", "cancel"),
+            ("Under no circumstances can I either cancel or reschedule", "reschedule"),
+            ("Under no circumstances talk to either John or Mary, please cancel", "cancel"),
+            ("Please cancel, under no circumstances either reschedule or book", "cancel"),
+            ("Under no circumstances either cancel or reschedule, please book", "schedule"),
+            ("Please book, under no circumstances either cancel or reschedule", "schedule"),
+            ("Under no circumstances either cancel or book, please reschedule", "reschedule"),
+            ("Please reschedule, under no circumstances either cancel or book", "reschedule"),
+            ("Under no circumstances either cancel or wait, please reschedule", "reschedule"),
+            ("Under no circumstances either cancel", "cancel"),
+            ("Under no circumstances go ahead and either cancel or book", "cancel"),
+            ("Under no circumstances try and either cancel or book", "cancel"),
+            ("For no reason either cancel or book", "cancel"),
+            ("I have no intention to either cancel or book", "cancel"),
+            ("There's no way to either cancel or book", "cancel"),
+            ("Neither of us will cancel", "cancel"),
+            ("Neither John nor I will cancel", "cancel"),
+            ("I refuse to try to either cancel or book", "cancel"),
+            ("I can't either cancel or book", "cancel"),
+            ("Don't either cancel or reschedule", "no_action"),
+            ("Under no circumstances cancel or book", "no_action"),
             ("No way on God's very good green earth will I cancel", "cancel"),
             ("The hell will I cancel", "cancel"),
             ("Come hell or high water I will cancel", "cancel"),

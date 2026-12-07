@@ -1777,6 +1777,26 @@ SPEECH_ACT_EITHER_OBJECT_TOKEN_PATTERN = (
 )
 _SPEECH_ACT_EITHER_OR_REFUSE_RE: re.Pattern[str] | None = None
 _SPEECH_ACT_EITHER_OR_FORBID_RE: re.Pattern[str] | None = None
+# "Under no circumstances either cancel or book" / "In no way either cancel
+# or reschedule" / "On no account either cancel or book" put "either"
+# between a prohibitive idiom and the action. "either" is not a gap token,
+# so the prohibitive conjunction never reaches the keyword and /execute
+# performed the refused action ("Under no circumstances either cancel or
+# book" cancelled; "Under no circumstances either cancel or reschedule"
+# rescheduled). The speech-act either/or scan does not own this: there is
+# no refuse/decline/forbid. The not-either-or scan does not own this: there
+# is no negation prefix. Inversion that already eats "either" as a subject
+# token ("Under no circumstances will I either cancel") stays on the
+# existing prefix. A comma after "either" is an aside ("Under no
+# circumstances either, please cancel"). A comma after the idiom is still
+# the idiom ("Under no circumstances, either cancel or reschedule"), but
+# "please" is an aside ("Under no circumstances, please either cancel or
+# reschedule"). Subject-first ("Under no circumstances I will either
+# cancel or book") and "can"/"could" stay executable. "For no reason" is
+# not this idiom. Not a suffix scan. Do not add "either" to the prohibitive
+# gap. Do not fast-reject on bare "either", bare "or", or bare "nor".
+_PROHIBITIVE_EITHER_OR_IDIOM_RE: re.Pattern[str] | None = None
+_PROHIBITIVE_EITHER_OR_TAIL_RE: re.Pattern[str] | None = None
 # "The cancellation is out of the question" and "It's out of the question to
 # cancel" are refusals. The idiom itself is the prohibition, so it does not
 # belong in NEGATION_EMPHASIS_PATTERN or NEGATION_PREFIX_PATTERN: "not" /
@@ -5561,6 +5581,83 @@ def _has_speech_act_either_or_action_before_keyword(text: str, keyword: str) -> 
     return False
 
 
+def _prohibitive_either_or_res() -> tuple[re.Pattern[str], re.Pattern[str]]:
+    """Compiled once. The idiom and the either/or tail do not change per keyword."""
+    global _PROHIBITIVE_EITHER_OR_IDIOM_RE, _PROHIBITIVE_EITHER_OR_TAIL_RE
+    if (
+        _PROHIBITIVE_EITHER_OR_IDIOM_RE is not None
+        and _PROHIBITIVE_EITHER_OR_TAIL_RE is not None
+    ):
+        return _PROHIBITIVE_EITHER_OR_IDIOM_RE, _PROHIBITIVE_EITHER_OR_TAIL_RE
+
+    adverb = NEGATION_ADVERB_PATTERN
+    determiner = SPEECH_ACT_NOUN_OBJECT_DETERMINER_PATTERN
+    conjunct = (
+        rf"(?:(?:{NEITHER_NOR_BRIDGE_PATTERN})\s+)?"
+        rf"(?:(?:{NEITHER_NOR_NOUN_VERB_PATTERN})\s+)?"
+        rf"(?:(?:{determiner})\s+)?"
+        rf"(?:{_action_keyword_alternation()})"
+        rf"(?:\s+{NEITHER_NOR_OBJECT_TOKEN_PATTERN}){{0,6}}"
+    )
+    generic = (
+        rf"(?:to\s+)?"
+        rf"(?:(?:{determiner})\s+)?"
+        rf"{NEITHER_NOR_OBJECT_TOKEN_PATTERN}"
+        rf"(?:\s+{NEITHER_NOR_OBJECT_TOKEN_PATTERN}){{0,5}}"
+    )
+    item = rf"(?:{conjunct}|{generic})"
+    _PROHIBITIVE_EITHER_OR_IDIOM_RE = re.compile(
+        rf"(?<!\w){UNDER_NO_CIRCUMSTANCES_IDIOM_PATTERN}"
+    )
+    _PROHIBITIVE_EITHER_OR_TAIL_RE = re.compile(
+        rf"^{UNDER_NO_CIRCUMSTANCES_INVERSION_PATTERN}"
+        rf"(?:\s+ever\b)?"
+        rf"{NEGATION_EMPHASIS_PATTERN}"
+        rf"(?:\s+{adverb}){{0,2}}"
+        rf"(?:\s+{NOT_EITHER_OR_BEFORE_BRIDGE_PATTERN})?"
+        rf"(?:\s+{adverb}){{0,2}}"
+        rf"\s+either(?!\w)(?!\s*,)"
+        rf"(?:\s+{adverb}){{0,2}}\s+"
+        rf"{item}"
+        rf"(?:\s*,\s+{item})*"
+        rf"(?:\s*,?\s+(?:or|nor)(?!\w)(?:\s+{adverb}){{0,2}}\s+{item})+"
+    )
+    return _PROHIBITIVE_EITHER_OR_IDIOM_RE, _PROHIBITIVE_EITHER_OR_TAIL_RE
+
+
+def _has_prohibitive_either_or_action_before_keyword(text: str, keyword: str) -> bool:
+    """True when a prohibitive idiom scopes over "either ... or/nor ...".
+
+    "Under no circumstances either cancel or book" rules out both actions.
+    The shared prohibitive gap does not cross "either". A comma right after
+    "either" is an aside. Subject-first and "can"/"could" stay executable.
+    "For no reason" is not this idiom. Bare "Either cancel or reschedule"
+    stays a choice.
+    """
+    if "either" not in text:
+        return False
+
+    # "neither" contains the letters "either". Only a standalone word counts,
+    # and a comma immediately after it is an aside.
+    if re.search(r"(?<!\w)either(?!\w)(?!\s*,)", text) is None:
+        return False
+
+    if re.search(r"(?<!\w)(?:or|nor)(?!\w)", text) is None:
+        return False
+
+    if not _has_prohibitive_idiom_marker(text):
+        return False
+
+    idiom_re, tail_re = _prohibitive_either_or_res()
+    keyword_pattern = _keyword_pattern(keyword)
+    for idiom in idiom_re.finditer(text):
+        match = tail_re.match(text[idiom.end() :])
+        if match is not None and re.search(keyword_pattern, match.group(0)):
+            return True
+
+    return False
+
+
 def _has_negation_before_keyword(text: str, keyword: str) -> bool:
     if _has_out_of_the_question_refusal(text, keyword):
         return True
@@ -5647,6 +5744,9 @@ def _has_negation_before_keyword(text: str, keyword: str) -> bool:
         return True
 
     if _has_speech_act_either_or_action_before_keyword(text, keyword):
+        return True
+
+    if _has_prohibitive_either_or_action_before_keyword(text, keyword):
         return True
 
     if _has_dare_refusal_before_keyword(text, keyword):
