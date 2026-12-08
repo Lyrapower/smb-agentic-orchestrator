@@ -949,8 +949,10 @@ PROHIBITIVE_IDIOM_PATTERN = (
 # ("should you" / "will I") is a prohibition anywhere. Bare "for no reason
 # <action>" is a prohibition at the start of a sentence or after a comma that
 # closes an earlier clause ("Please cancel, for no reason reschedule").
-# "can"/"could" stay out, same as the other idioms. Do not add this idiom to
-# NEGATION_PREFIX_PATTERN.
+# "can"/"could" stay out, same as the other idioms. "either" is not a gap
+# token, so "For no reason either cancel or book" is the for-no-reason
+# either/or scan, not a wider copy of this prefix. Do not add this idiom to
+# NEGATION_PREFIX_PATTERN. Do not fold it into the prohibitive either/or scan.
 # "at all" is the same forward intensifier ("for no reason at all should you
 # cancel" / "for no reason at all cancel"). Clause-final "cancel for no
 # reason at all" and parenthetical "I will, for no reason at all, cancel"
@@ -1793,10 +1795,43 @@ _SPEECH_ACT_EITHER_OR_FORBID_RE: re.Pattern[str] | None = None
 # "please" is an aside ("Under no circumstances, please either cancel or
 # reschedule"). Subject-first ("Under no circumstances I will either
 # cancel or book") and "can"/"could" stay executable. "For no reason" is
-# not this idiom. Not a suffix scan. Do not add "either" to the prohibitive
-# gap. Do not fast-reject on bare "either", bare "or", or bare "nor".
+# not this idiom: "For no reason either cancel or book" is the for-no-reason
+# either/or scan. Not a suffix scan. Do not add "either" to the prohibitive
+# gap. Do not fold "for no reason" onto this scan. Do not fast-reject on
+# bare "either", bare "or", or bare "nor".
 _PROHIBITIVE_EITHER_OR_IDIOM_RE: re.Pattern[str] | None = None
 _PROHIBITIVE_EITHER_OR_TAIL_RE: re.Pattern[str] | None = None
+# "For no reason either cancel or book" / "For no reason at all either
+# cancel or reschedule" / "Hello, for no reason either cancel or book" put
+# "either" between the idiom and the action. "either" is not a gap token, so
+# the for-no-reason conjunction never reaches the keyword and /execute
+# performed the refused action ("For no reason either cancel or book"
+# cancelled; "For no reason either cancel or reschedule" rescheduled; "For
+# no reason either cancel or book a new appointment" booked). The prohibitive
+# either/or scan does not own this. Clause-final "cancel for no reason" and
+# parenthetical "I will, for no reason, either cancel or book" stay
+# affirmative. A comma after "either" is an aside ("For no reason either,
+# please cancel"). "please" is an aside ("For no reason, please either
+# cancel or reschedule"). Subject-first ("For no reason I will either
+# cancel or book") and "can"/"could" stay executable. "And for no reason
+# either cancel or book" stays executable: the base without "either" is not
+# a sentence-initial prohibition. Inversion that already eats "either" as a
+# subject token ("For no reason will I either cancel") stays on the existing
+# prefix. Not a suffix scan. Do not add "either" to the for-no-reason gap.
+# Do not fold this into the prohibitive either/or scan. Do not fast-reject
+# on bare "either", bare "or", bare "nor", or bare "reason".
+FOR_NO_REASON_EITHER_OR_IDIOM_PATTERN = (
+    rf"(?:"
+    rf"(?:^|(?<=[.!?]\s)){FOR_NO_REASON_IDIOM_PATTERN}"
+    rf"{FOR_NO_REASON_AT_ALL_PATTERN}(?:\s*,)?"
+    rf"|(?<=,\s){FOR_NO_REASON_IDIOM_PATTERN}(?!\s*,)"
+    rf"(?!\s+at\s+all\b\s*,){FOR_NO_REASON_AT_ALL_PATTERN}"
+    rf"|{FOR_NO_REASON_IDIOM_PATTERN}{FOR_NO_REASON_AT_ALL_PATTERN}"
+    rf"(?:\s*,)?{FOR_NO_REASON_INVERSION_PATTERN}"
+    rf")"
+)
+_FOR_NO_REASON_EITHER_OR_IDIOM_RE: re.Pattern[str] | None = None
+_FOR_NO_REASON_EITHER_OR_TAIL_RE: re.Pattern[str] | None = None
 # "The cancellation is out of the question" and "It's out of the question to
 # cancel" are refusals. The idiom itself is the prohibition, so it does not
 # belong in NEGATION_EMPHASIS_PATTERN or NEGATION_PREFIX_PATTERN: "not" /
@@ -5631,8 +5666,9 @@ def _has_prohibitive_either_or_action_before_keyword(text: str, keyword: str) ->
     "Under no circumstances either cancel or book" rules out both actions.
     The shared prohibitive gap does not cross "either". A comma right after
     "either" is an aside. Subject-first and "can"/"could" stay executable.
-    "For no reason" is not this idiom. Bare "Either cancel or reschedule"
-    stays a choice.
+    "For no reason" is not this idiom; that refusal is
+    `_has_for_no_reason_either_or_action_before_keyword`. Bare "Either
+    cancel or reschedule" stays a choice.
     """
     if "either" not in text:
         return False
@@ -5649,6 +5685,80 @@ def _has_prohibitive_either_or_action_before_keyword(text: str, keyword: str) ->
         return False
 
     idiom_re, tail_re = _prohibitive_either_or_res()
+    keyword_pattern = _keyword_pattern(keyword)
+    for idiom in idiom_re.finditer(text):
+        match = tail_re.match(text[idiom.end() :])
+        if match is not None and re.search(keyword_pattern, match.group(0)):
+            return True
+
+    return False
+
+
+def _for_no_reason_either_or_res() -> tuple[re.Pattern[str], re.Pattern[str]]:
+    """Compiled once. The idiom anchor and the either/or tail do not change per keyword."""
+    global _FOR_NO_REASON_EITHER_OR_IDIOM_RE, _FOR_NO_REASON_EITHER_OR_TAIL_RE
+    if (
+        _FOR_NO_REASON_EITHER_OR_IDIOM_RE is not None
+        and _FOR_NO_REASON_EITHER_OR_TAIL_RE is not None
+    ):
+        return _FOR_NO_REASON_EITHER_OR_IDIOM_RE, _FOR_NO_REASON_EITHER_OR_TAIL_RE
+
+    adverb = NEGATION_ADVERB_PATTERN
+    determiner = SPEECH_ACT_NOUN_OBJECT_DETERMINER_PATTERN
+    conjunct = (
+        rf"(?:(?:{NEITHER_NOR_BRIDGE_PATTERN})\s+)?"
+        rf"(?:(?:{NEITHER_NOR_NOUN_VERB_PATTERN})\s+)?"
+        rf"(?:(?:{determiner})\s+)?"
+        rf"(?:{_action_keyword_alternation()})"
+        rf"(?:\s+{NEITHER_NOR_OBJECT_TOKEN_PATTERN}){{0,6}}"
+    )
+    generic = (
+        rf"(?:to\s+)?"
+        rf"(?:(?:{determiner})\s+)?"
+        rf"{NEITHER_NOR_OBJECT_TOKEN_PATTERN}"
+        rf"(?:\s+{NEITHER_NOR_OBJECT_TOKEN_PATTERN}){{0,5}}"
+    )
+    item = rf"(?:{conjunct}|{generic})"
+    _FOR_NO_REASON_EITHER_OR_IDIOM_RE = re.compile(
+        rf"(?<!\w){FOR_NO_REASON_EITHER_OR_IDIOM_PATTERN}"
+    )
+    _FOR_NO_REASON_EITHER_OR_TAIL_RE = re.compile(
+        rf"^{UNDER_NO_CIRCUMSTANCES_INVERSION_PATTERN}"
+        rf"(?:\s+ever\b)?"
+        rf"{NEGATION_EMPHASIS_PATTERN}"
+        rf"(?:\s+{adverb}){{0,2}}"
+        rf"(?:\s+{NOT_EITHER_OR_BEFORE_BRIDGE_PATTERN})?"
+        rf"(?:\s+{adverb}){{0,2}}"
+        rf"\s+either(?!\w)(?!\s*,)"
+        rf"(?:\s+{adverb}){{0,2}}\s+"
+        rf"{item}"
+        rf"(?:\s*,\s+{item})*"
+        rf"(?:\s*,?\s+(?:or|nor)(?!\w)(?:\s+{adverb}){{0,2}}\s+{item})+"
+    )
+    return _FOR_NO_REASON_EITHER_OR_IDIOM_RE, _FOR_NO_REASON_EITHER_OR_TAIL_RE
+
+
+def _has_for_no_reason_either_or_action_before_keyword(text: str, keyword: str) -> bool:
+    """True when "for no reason" scopes over "either ... or/nor ...".
+
+    "For no reason either cancel or book" rules out both actions. The
+    for-no-reason gap does not cross "either". A comma right after "either"
+    is an aside. Clause-final and parenthetical "for no reason" stay
+    affirmative. Subject-first and "can"/"could" stay executable. This is
+    not the prohibitive either/or scan.
+    """
+    if "either" not in text or "for no reason" not in text:
+        return False
+
+    # "neither" contains the letters "either". Only a standalone word counts,
+    # and a comma immediately after it is an aside.
+    if re.search(r"(?<!\w)either(?!\w)(?!\s*,)", text) is None:
+        return False
+
+    if re.search(r"(?<!\w)(?:or|nor)(?!\w)", text) is None:
+        return False
+
+    idiom_re, tail_re = _for_no_reason_either_or_res()
     keyword_pattern = _keyword_pattern(keyword)
     for idiom in idiom_re.finditer(text):
         match = tail_re.match(text[idiom.end() :])
@@ -5747,6 +5857,9 @@ def _has_negation_before_keyword(text: str, keyword: str) -> bool:
         return True
 
     if _has_prohibitive_either_or_action_before_keyword(text, keyword):
+        return True
+
+    if _has_for_no_reason_either_or_action_before_keyword(text, keyword):
         return True
 
     if _has_dare_refusal_before_keyword(text, keyword):

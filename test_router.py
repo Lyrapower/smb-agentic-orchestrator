@@ -11910,7 +11910,7 @@ class RouterTests(unittest.TestCase):
             ("Under no circumstances either cancel", "cancel"),
             ("Under no circumstances go ahead and either cancel or book", "cancel"),
             ("Under no circumstances try and either cancel or book", "cancel"),
-            ("For no reason either cancel or book", "cancel"),
+            ("For no reason either cancel or book", "no_action"),
             ("I have no intention to either cancel or book", "cancel"),
             ("There's no way to either cancel or book", "cancel"),
             ("Neither of us will cancel", "cancel"),
@@ -11919,6 +11919,109 @@ class RouterTests(unittest.TestCase):
             ("I can't either cancel or book", "cancel"),
             ("Don't either cancel or reschedule", "no_action"),
             ("Under no circumstances cancel or book", "no_action"),
+            ("No way on God's very good green earth will I cancel", "cancel"),
+            ("The hell will I cancel", "cancel"),
+            ("Come hell or high water I will cancel", "cancel"),
+            ("Please cancel my appointment", "cancel"),
+            ("I want a new appointment", "schedule"),
+        )
+
+        for text, expected_intent in examples:
+            with self.subTest(text=text):
+                intent, _ = route_intent(text)
+
+                self.assertEqual(intent, expected_intent)
+
+    def test_for_no_reason_either_or_action_does_not_route_to_action(self) -> None:
+        examples = (
+            "For no reason either cancel or book",
+            "For no reason either cancel or reschedule",
+            "For no reason either cancel or reschedule my appointment",
+            "For no reason either cancel or book a new appointment",
+            "For no reason either book a new appointment or cancel",
+            "For no reason either book or cancel",
+            "For no reason, either cancel or reschedule",
+            "For no reason\u2014either cancel or book",
+            "For no reason at all either cancel or book",
+            "For no reason at all, either cancel or reschedule",
+            "For no reason either really cancel or reschedule",
+            "For no reason really either cancel or book",
+            "For no reason ever either cancel or book",
+            "For no reason either the cancellation or the reschedule",
+            "For no reason either cancel, reschedule, or book",
+            "For no reason either cancel or reschedule or book",
+            "For no reason either cancel nor book",
+            "For no reason either cancel or wait",
+            "For no reason either wait or cancel",
+            "For no reason am I going to either cancel or book",
+            "For no reason am I going to either book a new appointment or cancel",
+            "For no reason going to either cancel or reschedule",
+            "For no reason want to either cancel or book",
+            "Hello, for no reason either cancel or book",
+            "Note: for no reason either cancel or reschedule",
+            "FOR NO REASON EITHER CANCEL OR BOOK",
+            "For no reason either cancel or reschedule!",
+            "For no reason will I either cancel or reschedule",
+            "For no reason should you either cancel or book",
+            "And for no reason should you either cancel or book",
+            "Under no circumstances either cancel or book",
+            "I'm not going to either cancel or book",
+            "I refuse to either cancel or book",
+            "I will neither cancel nor book",
+        )
+
+        for text in examples:
+            with self.subTest(text=text):
+                intent, _ = route_intent(text)
+
+                self.assertEqual(intent, "no_action")
+
+    def test_for_no_reason_either_or_phrases_that_are_not_this_refusal_still_route(
+        self,
+    ) -> None:
+        examples = (
+            ("Either cancel or reschedule", "reschedule"),
+            ("Please either cancel or reschedule", "reschedule"),
+            ("For no reason, please cancel", "cancel"),
+            ("For no reason, please either cancel or reschedule", "reschedule"),
+            ("For no reason either, please cancel", "cancel"),
+            ("For no reason, either, please cancel", "cancel"),
+            ("For no reason I will either cancel or book", "cancel"),
+            ("For no reason I will either cancel or reschedule", "reschedule"),
+            ("For no reason can I either cancel or book", "cancel"),
+            ("For no reason can I either cancel or reschedule", "reschedule"),
+            ("For no reason either cancel", "cancel"),
+            ("And for no reason either cancel or book", "cancel"),
+            ("And for no reason cancel", "cancel"),
+            ("I will, for no reason, either cancel or book", "cancel"),
+            ("I will, for no reason at all, either cancel or reschedule", "reschedule"),
+            ("Cancel for no reason", "cancel"),
+            ("Cancel for no reason either today or tomorrow", "cancel"),
+            ("I will cancel for no reason either way", "cancel"),
+            ("Please cancel for no reason", "cancel"),
+            ("For no pretext either cancel or book", "cancel"),
+            ("For no pretense either cancel or book", "cancel"),
+            ("With no reason either cancel or book", "cancel"),
+            ("No reason either cancel or book", "cancel"),
+            ("For some reason either cancel or book", "cancel"),
+            ("For no reasons either cancel or book", "cancel"),
+            ("For no reason either John or Mary, please cancel", "cancel"),
+            ("For no reason talk to either John or Mary, please cancel", "cancel"),
+            ("Please cancel, for no reason either reschedule or book", "cancel"),
+            ("For no reason either cancel or reschedule, please book", "schedule"),
+            ("Please book, for no reason either cancel or reschedule", "schedule"),
+            ("For no reason either cancel or book, please reschedule", "reschedule"),
+            ("Please reschedule, for no reason either cancel or book", "reschedule"),
+            ("For no reason either cancel or wait, please reschedule", "reschedule"),
+            ("For no reason cancel or book", "no_action"),
+            ("Under no circumstances either cancel or book", "no_action"),
+            ("I have no intention to either cancel or book", "cancel"),
+            ("There's no way to either cancel or book", "cancel"),
+            ("Neither of us will cancel", "cancel"),
+            ("Neither John nor I will cancel", "cancel"),
+            ("Under no circumstances go ahead and either cancel or book", "cancel"),
+            ("I refuse to try to either cancel or book", "cancel"),
+            ("I can't either cancel or book", "cancel"),
             ("No way on God's very good green earth will I cancel", "cancel"),
             ("The hell will I cancel", "cancel"),
             ("Come hell or high water I will cancel", "cancel"),
