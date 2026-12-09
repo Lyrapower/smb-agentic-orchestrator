@@ -12035,6 +12035,113 @@ class RouterTests(unittest.TestCase):
 
                 self.assertEqual(intent, expected_intent)
 
+    def test_dare_either_or_action_does_not_route_to_action(self) -> None:
+        examples = (
+            "Don't you dare either cancel or book",
+            "Don't you dare either cancel or reschedule",
+            "Don't you dare either cancel or reschedule my appointment",
+            "Don't you dare either cancel or book a new appointment",
+            "Don't you dare either book a new appointment or cancel",
+            "Don't you dare either book or cancel",
+            "Don't you dare, either cancel or reschedule",
+            "Don't you dare\u2014either cancel or book",
+            "Don't you dare at all either cancel or book",
+            "Don't you dare ever either cancel or book",
+            "Don't you dare for the world either cancel or book",
+            "Don't you dare either really cancel or reschedule",
+            "Don't you dare really either cancel or book",
+            "Don't you dare to really either cancel or book",
+            "Don't you dare either the cancellation or the reschedule",
+            "Don't you dare either cancel, reschedule, or book",
+            "Don't you dare either cancel or reschedule or book",
+            "Don't you dare either cancel nor book",
+            "Don't you dare either cancel or wait",
+            "Don't you dare either wait or cancel",
+            "Don't you dare want to either cancel or book",
+            "Don't you dare try to either cancel or book",
+            "Don't you dare going to either cancel or reschedule",
+            "Do not dare either cancel or book",
+            "Please don't you dare either cancel or book",
+            "You don't dare either cancel or book",
+            "I don't dare to either cancel or reschedule",
+            "He doesn't dare either cancel or book",
+            "I wouldn't dare either cancel or book",
+            "I wouldn't dare to either cancel or book",
+            "I would not dare to either cancel or reschedule",
+            "I will not dare to either cancel or book",
+            "You must not dare either cancel or reschedule",
+            "Never dare either cancel or book",
+            "Never dare to either cancel or book",
+            "Never dare either cancel or book a new appointment",
+            "Don't you really dare either cancel or book",
+            "How dare you either cancel or book",
+            "How dare you to either cancel or book",
+            "How dare they either cancel or book",
+            "How dare you, either cancel or book",
+            "Don't you dare either call off or book",
+            "DON'T YOU DARE EITHER CANCEL OR BOOK",
+            "For no reason either cancel or book",
+            "I'm not going to either cancel or book",
+            "I refuse to either cancel or book",
+            "Under no circumstances either cancel or book",
+            "I daren't either cancel or book",
+        )
+
+        for text in examples:
+            with self.subTest(text=text):
+                intent, _ = route_intent(text)
+
+                self.assertEqual(intent, "no_action")
+
+    def test_dare_either_or_phrases_that_are_not_this_refusal_still_route(
+        self,
+    ) -> None:
+        examples = (
+            ("Either cancel or reschedule", "reschedule"),
+            ("Please either cancel or reschedule", "reschedule"),
+            ("Don't you dare, please cancel", "cancel"),
+            ("Don't you dare, please either cancel or reschedule", "reschedule"),
+            ("Don't you dare either, please cancel", "cancel"),
+            ("Don't you dare either cancel", "cancel"),
+            ("I dare to either cancel or book", "cancel"),
+            ("I dare you to either cancel or book", "cancel"),
+            ("Would you dare either cancel or book", "cancel"),
+            ("Don't you dare me to either cancel or book", "cancel"),
+            ("I don't dare you to either cancel or book", "cancel"),
+            ("I don't dare say either cancel or book", "cancel"),
+            ("Don't you dare either John or Mary, please cancel", "cancel"),
+            ("Don't you dare talk to either John or Mary, please cancel", "cancel"),
+            ("Please cancel, don't you dare either reschedule or book", "cancel"),
+            ("Don't you dare either cancel or reschedule, please book", "schedule"),
+            ("Please book, don't you dare either cancel or reschedule", "schedule"),
+            ("Don't you dare either cancel or book, please reschedule", "reschedule"),
+            ("Don't you dare either cancel or wait, please reschedule", "reschedule"),
+            ("Don't you dare go and either cancel or book", "cancel"),
+            ("Don't you dare go ahead and either cancel or book", "cancel"),
+            ("Don't you dare try and either cancel or book", "cancel"),
+            ("Don't you dare cancel or reschedule or book", "schedule"),
+            ("Don't you dare cancel or book", "no_action"),
+            ("How dare you, please cancel", "cancel"),
+            ("How dare you, please either cancel or reschedule", "reschedule"),
+            ("I dare say, please cancel", "cancel"),
+            ("Don't you daredevil, please cancel", "cancel"),
+            ("Daren't I cancel my appointment?", "cancel"),
+            ("I refuse to try to either cancel or book", "cancel"),
+            ("I have no intention to either cancel or book", "cancel"),
+            ("There's no way to either cancel or book", "cancel"),
+            ("Don't forget to either cancel or reschedule", "reschedule"),
+            ("I can't either cancel or book", "cancel"),
+            ("Under no circumstances go ahead and either cancel or book", "cancel"),
+            ("Please cancel my appointment", "cancel"),
+            ("I want a new appointment", "schedule"),
+        )
+
+        for text, expected_intent in examples:
+            with self.subTest(text=text):
+                intent, _ = route_intent(text)
+
+                self.assertEqual(intent, expected_intent)
+
 
 if __name__ == "__main__":
     unittest.main()

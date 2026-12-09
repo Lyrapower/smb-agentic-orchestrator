@@ -1832,6 +1832,31 @@ FOR_NO_REASON_EITHER_OR_IDIOM_PATTERN = (
 )
 _FOR_NO_REASON_EITHER_OR_IDIOM_RE: re.Pattern[str] | None = None
 _FOR_NO_REASON_EITHER_OR_TAIL_RE: re.Pattern[str] | None = None
+# "Don't you dare either cancel or book" / "How dare you either cancel or
+# reschedule" / "I wouldn't dare to either cancel or book" put "either"
+# between the dare head and the action. The dare head ends at "dare" / "to" /
+# "and", and "either" is not a gap token, so the existing dare conjunction
+# never reaches the keyword. /execute performed the refused action ("Don't
+# you dare either cancel or book" cancelled; "Don't you dare either cancel
+# or reschedule" rescheduled; "Don't you dare either cancel or book a new
+# appointment" booked). The not-either-or scan does not own this: "dare"
+# sits between the negation and "either". "I daren't either cancel or book"
+# is that scan, because "daren't" is a negation prefix and dare(?!\w) does
+# not match it. A comma after "either", or "please" before "either", is an
+# aside ("Don't you dare either, please cancel", "Don't you dare, please
+# either cancel or reschedule"). A comma or em dash with no "please" is
+# still the rebuke ("Don't you dare, either cancel", "Don't you dare—either
+# cancel"), same as "Don't you dare—cancel". "I dare to either cancel or
+# book", "I dare you to either cancel or book", and "Would you dare either
+# cancel or book" have no negation. "Don't you dare me to either" and
+# "I don't dare you to either" are not this head. "go and" / "go ahead" /
+# "try and" are not the bridge. Not a suffix scan. Do not add "either" to
+# the dare gap. Do not add "dare" to NEGATION_PREFIX_PATTERN. Do not fold
+# this into the not-either-or, speech-act, prohibitive, or for-no-reason
+# scans. Do not fast-reject on bare "dare", bare "either", bare "or", or
+# bare "nor".
+_DARE_EITHER_OR_HEAD_RE: re.Pattern[str] | None = None
+_DARE_EITHER_OR_TAIL_RE: re.Pattern[str] | None = None
 # "The cancellation is out of the question" and "It's out of the question to
 # cancel" are refusals. The idiom itself is the prohibition, so it does not
 # belong in NEGATION_EMPHASIS_PATTERN or NEGATION_PREFIX_PATTERN: "not" /
@@ -5738,6 +5763,76 @@ def _for_no_reason_either_or_res() -> tuple[re.Pattern[str], re.Pattern[str]]:
     return _FOR_NO_REASON_EITHER_OR_IDIOM_RE, _FOR_NO_REASON_EITHER_OR_TAIL_RE
 
 
+def _dare_either_or_res() -> tuple[re.Pattern[str], re.Pattern[str]]:
+    """Compiled once. The dare head and the either/or tail do not change per keyword."""
+    global _DARE_EITHER_OR_HEAD_RE, _DARE_EITHER_OR_TAIL_RE
+    if _DARE_EITHER_OR_HEAD_RE is not None and _DARE_EITHER_OR_TAIL_RE is not None:
+        return _DARE_EITHER_OR_HEAD_RE, _DARE_EITHER_OR_TAIL_RE
+
+    adverb = NEGATION_ADVERB_PATTERN
+    determiner = SPEECH_ACT_NOUN_OBJECT_DETERMINER_PATTERN
+    conjunct = (
+        rf"(?:(?:{NEITHER_NOR_BRIDGE_PATTERN})\s+)?"
+        rf"(?:(?:{NEITHER_NOR_NOUN_VERB_PATTERN})\s+)?"
+        rf"(?:(?:{determiner})\s+)?"
+        rf"(?:{_action_keyword_alternation()})"
+        rf"(?:\s+{NEITHER_NOR_OBJECT_TOKEN_PATTERN}){{0,6}}"
+    )
+    generic = (
+        rf"(?:to\s+)?"
+        rf"(?:(?:{determiner})\s+)?"
+        rf"{NEITHER_NOR_OBJECT_TOKEN_PATTERN}"
+        rf"(?:\s+{NEITHER_NOR_OBJECT_TOKEN_PATTERN}){{0,5}}"
+    )
+    item = rf"(?:{conjunct}|{generic})"
+    _DARE_EITHER_OR_HEAD_RE = re.compile(rf"(?<!\w){DARE_REFUSAL_HEAD_PATTERN}")
+    _DARE_EITHER_OR_TAIL_RE = re.compile(
+        rf"^(?:\s+{adverb}){{0,2}}"
+        rf"(?:\s+{NOT_EITHER_OR_BEFORE_BRIDGE_PATTERN})?"
+        rf"(?:\s+{adverb}){{0,2}}"
+        rf"\s+either(?!\w)(?!\s*,)"
+        rf"(?:\s+{adverb}){{0,2}}\s+"
+        rf"{item}"
+        rf"(?:\s*,\s+{item})*"
+        rf"(?:\s*,?\s+(?:or|nor)(?!\w)(?:\s+{adverb}){{0,2}}\s+{item})+"
+    )
+    return _DARE_EITHER_OR_HEAD_RE, _DARE_EITHER_OR_TAIL_RE
+
+
+def _has_dare_either_or_action_before_keyword(text: str, keyword: str) -> bool:
+    """True when a dare refusal scopes over "either ... or/nor ...".
+
+    "Don't you dare either cancel or book" rules out both actions. The dare
+    gap does not cross "either", and the not-either-or scan does not match
+    because "dare" sits between the negation and "either". A comma right
+    after "either", or "please" before "either", is an aside. "daren't" is
+    not this scan. Bare "Either cancel or reschedule" stays a choice.
+    """
+    if "dare" not in text or "either" not in text:
+        return False
+
+    # "neither" contains the letters "either". Only a standalone word counts,
+    # and a comma immediately after it is an aside. "daren't" contains the
+    # letters "dare" and is the not-either-or scan, not this one.
+    if re.search(r"(?<!\w)either(?!\w)(?!\s*,)", text) is None:
+        return False
+
+    if re.search(r"(?<!\w)(?:or|nor)(?!\w)", text) is None:
+        return False
+
+    if re.search(r"(?<!\w)dare(?!\w)", text) is None:
+        return False
+
+    head_re, tail_re = _dare_either_or_res()
+    keyword_pattern = _keyword_pattern(keyword)
+    for head in head_re.finditer(text):
+        match = tail_re.match(text[head.end() :])
+        if match is not None and re.search(keyword_pattern, match.group(0)):
+            return True
+
+    return False
+
+
 def _has_for_no_reason_either_or_action_before_keyword(text: str, keyword: str) -> bool:
     """True when "for no reason" scopes over "either ... or/nor ...".
 
@@ -5860,6 +5955,9 @@ def _has_negation_before_keyword(text: str, keyword: str) -> bool:
         return True
 
     if _has_for_no_reason_either_or_action_before_keyword(text, keyword):
+        return True
+
+    if _has_dare_either_or_action_before_keyword(text, keyword):
         return True
 
     if _has_dare_refusal_before_keyword(text, keyword):
