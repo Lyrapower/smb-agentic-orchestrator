@@ -1849,14 +1849,51 @@ _FOR_NO_REASON_EITHER_OR_TAIL_RE: re.Pattern[str] | None = None
 # cancel"), same as "Don't you dare—cancel". "I dare to either cancel or
 # book", "I dare you to either cancel or book", and "Would you dare either
 # cancel or book" have no negation. "Don't you dare me to either" and
-# "I don't dare you to either" are not this head. "go and" / "go ahead" /
-# "try and" are not the bridge. Not a suffix scan. Do not add "either" to
+# "I don't dare you to either" are not this head. "go and" / "come and" /
+# "go ahead" / "go through with" / "try and" are not this bridge: they are
+# the dare-serial either/or scan. Not a suffix scan. Do not add "either" to
 # the dare gap. Do not add "dare" to NEGATION_PREFIX_PATTERN. Do not fold
 # this into the not-either-or, speech-act, prohibitive, or for-no-reason
-# scans. Do not fast-reject on bare "dare", bare "either", bare "or", or
-# bare "nor".
+# scans. Do not fold the serial scan into this head. Do not fast-reject on
+# bare "dare", bare "either", bare "or", or bare "nor".
 _DARE_EITHER_OR_HEAD_RE: re.Pattern[str] | None = None
 _DARE_EITHER_OR_TAIL_RE: re.Pattern[str] | None = None
+# "Don't you dare go and either cancel or book" / "Don't you dare go ahead
+# and either cancel or reschedule" / "Don't you dare try and either cancel
+# or book" put a proceed-serial between the dare head and "either". The dare
+# head ends at "dare" / "to" / "and", and the dare gap already accepts
+# "go and" / "come and" / "go ahead" / "go through with" / "try and", but
+# "either" is not a gap token, so that conjunction never reaches the keyword.
+# /execute performed the refused action ("Don't you dare go and either cancel
+# or book" cancelled; "Don't you dare go and either cancel or reschedule"
+# rescheduled; "Don't you dare go and either cancel or book a new
+# appointment" booked). The dare either/or scan does not own this: those
+# serials are not its bridge. "Don't you dare try to either cancel or book"
+# stays on that scan ("try to" is the bridge; "try and" is not). A comma
+# after "either", or "please" before the serial, is an aside ("Don't you
+# dare go and either, please cancel", "Don't you dare, please go and either
+# cancel or reschedule"). A comma between the serial and "either" stays
+# affirmative ("Don't you dare go ahead, either cancel or book", "Don't you
+# dare go, and either cancel"). "Don't you dare go and either cancel" without
+# "or"/"nor" still executes. "Don't you dare me to go and either" and
+# "I don't dare say go and either" are not this head. Nested "ask them to go
+# and either" is not this scan. Not a suffix scan. Do not add these serials
+# to the dare either/or bridge. Do not add "either" to the dare gap. Do not
+# fast-reject on bare "dare", bare "either", bare "or", bare "nor", bare
+# "go", bare "come", bare "try", or bare "and".
+DARE_SERIAL_EITHER_OR_PATTERN = (
+    rf"(?:"
+    rf"(?:try|trying)(?!\w)(?:\s+{NEGATION_GAP_TOKEN_PATTERN}){{0,3}}\s+and(?!\w)"
+    rf"|go(?:ing)?(?!\w)\s+ahead(?!\w)"
+    rf"(?:\s+(?:and(?!\w)|to(?!\w)|with(?!\w)"
+    rf"(?:\s+{GO_AHEAD_DETERMINER_PATTERN}(?!\w))?))?"
+    rf"|go(?:ing)?(?!\w)\s+through\s+with(?!\w)"
+    rf"(?:\s+{GO_AHEAD_DETERMINER_PATTERN}(?!\w))?"
+    rf"|(?:go|come)(?!\w)\s+and(?!\w)"
+    rf")"
+)
+_DARE_SERIAL_EITHER_OR_HEAD_RE: re.Pattern[str] | None = None
+_DARE_SERIAL_EITHER_OR_TAIL_RE: re.Pattern[str] | None = None
 # "The cancellation is out of the question" and "It's out of the question to
 # cancel" are refusals. The idiom itself is the prohibition, so it does not
 # belong in NEGATION_EMPHASIS_PATTERN or NEGATION_PREFIX_PATTERN: "not" /
@@ -5833,6 +5870,87 @@ def _has_dare_either_or_action_before_keyword(text: str, keyword: str) -> bool:
     return False
 
 
+def _dare_serial_either_or_res() -> tuple[re.Pattern[str], re.Pattern[str]]:
+    """Compiled once. The dare head and the serial either/or tail do not change per keyword."""
+    global _DARE_SERIAL_EITHER_OR_HEAD_RE, _DARE_SERIAL_EITHER_OR_TAIL_RE
+    if (
+        _DARE_SERIAL_EITHER_OR_HEAD_RE is not None
+        and _DARE_SERIAL_EITHER_OR_TAIL_RE is not None
+    ):
+        return _DARE_SERIAL_EITHER_OR_HEAD_RE, _DARE_SERIAL_EITHER_OR_TAIL_RE
+
+    adverb = NEGATION_ADVERB_PATTERN
+    determiner = SPEECH_ACT_NOUN_OBJECT_DETERMINER_PATTERN
+    conjunct = (
+        rf"(?:(?:{NEITHER_NOR_BRIDGE_PATTERN})\s+)?"
+        rf"(?:(?:{NEITHER_NOR_NOUN_VERB_PATTERN})\s+)?"
+        rf"(?:(?:{determiner})\s+)?"
+        rf"(?:{_action_keyword_alternation()})"
+        rf"(?:\s+{NEITHER_NOR_OBJECT_TOKEN_PATTERN}){{0,6}}"
+    )
+    generic = (
+        rf"(?:to\s+)?"
+        rf"(?:(?:{determiner})\s+)?"
+        rf"{NEITHER_NOR_OBJECT_TOKEN_PATTERN}"
+        rf"(?:\s+{NEITHER_NOR_OBJECT_TOKEN_PATTERN}){{0,5}}"
+    )
+    item = rf"(?:{conjunct}|{generic})"
+    _DARE_SERIAL_EITHER_OR_HEAD_RE = re.compile(
+        rf"(?<!\w){DARE_REFUSAL_HEAD_PATTERN}"
+    )
+    _DARE_SERIAL_EITHER_OR_TAIL_RE = re.compile(
+        rf"^(?:\s+{adverb}){{0,2}}"
+        rf"\s+{DARE_SERIAL_EITHER_OR_PATTERN}"
+        rf"(?:\s+{adverb}){{0,2}}"
+        rf"\s+either(?!\w)(?!\s*,)"
+        rf"(?:\s+{adverb}){{0,2}}\s+"
+        rf"{item}"
+        rf"(?:\s*,\s+{item})*"
+        rf"(?:\s*,?\s+(?:or|nor)(?!\w)(?:\s+{adverb}){{0,2}}\s+{item})+"
+    )
+    return _DARE_SERIAL_EITHER_OR_HEAD_RE, _DARE_SERIAL_EITHER_OR_TAIL_RE
+
+
+def _has_dare_serial_either_or_action_before_keyword(text: str, keyword: str) -> bool:
+    """True when a dare refusal scopes over a proceed-serial plus "either ... or/nor".
+
+    "Don't you dare go and either cancel or book" rules out both actions.
+    The dare gap does not cross "either", and the dare either/or scan does
+    not match because "go and" / "go ahead" / "try and" are not its bridge.
+    A comma right after "either", or "please" before the serial, is an aside.
+    "Don't you dare go and either cancel" without "or"/"nor" stays executable.
+    """
+    if "dare" not in text or "either" not in text:
+        return False
+
+    # "neither" contains the letters "either". Only a standalone word counts,
+    # and a comma immediately after it is an aside. "daren't" contains the
+    # letters "dare" and is not this head.
+    if re.search(r"(?<!\w)either(?!\w)(?!\s*,)", text) is None:
+        return False
+
+    if re.search(r"(?<!\w)(?:or|nor)(?!\w)", text) is None:
+        return False
+
+    if re.search(r"(?<!\w)dare(?!\w)", text) is None:
+        return False
+
+    if re.search(
+        r"(?<!\w)(?:go(?:ing)?\s+(?:and|ahead|through)|come\s+and|try(?:ing)?\s+)",
+        text,
+    ) is None:
+        return False
+
+    head_re, tail_re = _dare_serial_either_or_res()
+    keyword_pattern = _keyword_pattern(keyword)
+    for head in head_re.finditer(text):
+        match = tail_re.match(text[head.end() :])
+        if match is not None and re.search(keyword_pattern, match.group(0)):
+            return True
+
+    return False
+
+
 def _has_for_no_reason_either_or_action_before_keyword(text: str, keyword: str) -> bool:
     """True when "for no reason" scopes over "either ... or/nor ...".
 
@@ -5958,6 +6076,9 @@ def _has_negation_before_keyword(text: str, keyword: str) -> bool:
         return True
 
     if _has_dare_either_or_action_before_keyword(text, keyword):
+        return True
+
+    if _has_dare_serial_either_or_action_before_keyword(text, keyword):
         return True
 
     if _has_dare_refusal_before_keyword(text, keyword):
