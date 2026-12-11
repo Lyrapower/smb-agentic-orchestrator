@@ -1801,6 +1801,35 @@ _SPEECH_ACT_EITHER_OR_FORBID_RE: re.Pattern[str] | None = None
 # bare "either", bare "or", or bare "nor".
 _PROHIBITIVE_EITHER_OR_IDIOM_RE: re.Pattern[str] | None = None
 _PROHIBITIVE_EITHER_OR_TAIL_RE: re.Pattern[str] | None = None
+# "Under no circumstances go and either cancel or book" / "Under no
+# circumstances go ahead and either cancel or reschedule" / "On no account
+# try and either cancel or book" put a proceed-serial between the idiom and
+# "either". The prohibitive gap already accepts "go and" / "come and" /
+# "go ahead" / "go through with" / "try and", but "either" is not a gap
+# token, so that conjunction never reaches the keyword. /execute performed
+# the refused action ("Under no circumstances go ahead and either cancel or
+# book" cancelled; "Under no circumstances go and either cancel or
+# reschedule" rescheduled; "Under no circumstances go ahead and either
+# cancel or book a new appointment" booked). The prohibitive either/or scan
+# does not own this: those serials are not its bridge. "Under no
+# circumstances try to either cancel or book" stays on that scan ("try to"
+# is the bridge; "try and" is not). A comma after "either", or "please"
+# before the serial, is an aside ("Under no circumstances go and either,
+# please cancel", "Under no circumstances, please go ahead and either
+# cancel or reschedule"). A comma between the serial and "either" stays
+# affirmative ("Under no circumstances go ahead, either cancel or book",
+# "Under no circumstances go, and either cancel"). "Under no circumstances
+# go and either cancel" without "or"/"nor" still executes. Subject-first
+# ("Under no circumstances I will go and either cancel or book") and
+# "can"/"could" stay executable. Nested "ask them to go and either" and
+# "going to go and either" are not this scan. "For no reason go and either"
+# is not this idiom. Not a suffix scan. Do not add these serials to the
+# prohibitive either/or bridge. Do not add "either" to the prohibitive gap.
+# Do not fold this into the dare-serial head. Do not fast-reject on bare
+# "either", bare "or", bare "nor", bare "go", bare "come", bare "try", or
+# bare "and".
+_PROHIBITIVE_SERIAL_EITHER_OR_IDIOM_RE: re.Pattern[str] | None = None
+_PROHIBITIVE_SERIAL_EITHER_OR_TAIL_RE: re.Pattern[str] | None = None
 # "For no reason either cancel or book" / "For no reason at all either
 # cancel or reschedule" / "Hello, for no reason either cancel or book" put
 # "either" between the idiom and the action. "either" is not a gap token, so
@@ -1878,9 +1907,10 @@ _DARE_EITHER_OR_TAIL_RE: re.Pattern[str] | None = None
 # "or"/"nor" still executes. "Don't you dare me to go and either" and
 # "I don't dare say go and either" are not this head. Nested "ask them to go
 # and either" is not this scan. Not a suffix scan. Do not add these serials
-# to the dare either/or bridge. Do not add "either" to the dare gap. Do not
-# fast-reject on bare "dare", bare "either", bare "or", bare "nor", bare
-# "go", bare "come", bare "try", or bare "and".
+# to the dare either/or bridge. Do not add "either" to the dare gap. The
+# prohibitive serial either/or scan reuses the proceed-serial below and does
+# not share this head. Do not fast-reject on bare "dare", bare "either",
+# bare "or", bare "nor", bare "go", bare "come", bare "try", or bare "and".
 DARE_SERIAL_EITHER_OR_PATTERN = (
     rf"(?:"
     rf"(?:try|trying)(?!\w)(?:\s+{NEGATION_GAP_TOKEN_PATTERN}){{0,3}}\s+and(?!\w)"
@@ -5756,6 +5786,98 @@ def _has_prohibitive_either_or_action_before_keyword(text: str, keyword: str) ->
     return False
 
 
+def _prohibitive_serial_either_or_res() -> tuple[re.Pattern[str], re.Pattern[str]]:
+    """Compiled once. The idiom anchor and the serial either/or tail do not change per keyword."""
+    global _PROHIBITIVE_SERIAL_EITHER_OR_IDIOM_RE, _PROHIBITIVE_SERIAL_EITHER_OR_TAIL_RE
+    if (
+        _PROHIBITIVE_SERIAL_EITHER_OR_IDIOM_RE is not None
+        and _PROHIBITIVE_SERIAL_EITHER_OR_TAIL_RE is not None
+    ):
+        return (
+            _PROHIBITIVE_SERIAL_EITHER_OR_IDIOM_RE,
+            _PROHIBITIVE_SERIAL_EITHER_OR_TAIL_RE,
+        )
+
+    adverb = NEGATION_ADVERB_PATTERN
+    determiner = SPEECH_ACT_NOUN_OBJECT_DETERMINER_PATTERN
+    conjunct = (
+        rf"(?:(?:{NEITHER_NOR_BRIDGE_PATTERN})\s+)?"
+        rf"(?:(?:{NEITHER_NOR_NOUN_VERB_PATTERN})\s+)?"
+        rf"(?:(?:{determiner})\s+)?"
+        rf"(?:{_action_keyword_alternation()})"
+        rf"(?:\s+{NEITHER_NOR_OBJECT_TOKEN_PATTERN}){{0,6}}"
+    )
+    generic = (
+        rf"(?:to\s+)?"
+        rf"(?:(?:{determiner})\s+)?"
+        rf"{NEITHER_NOR_OBJECT_TOKEN_PATTERN}"
+        rf"(?:\s+{NEITHER_NOR_OBJECT_TOKEN_PATTERN}){{0,5}}"
+    )
+    item = rf"(?:{conjunct}|{generic})"
+    _PROHIBITIVE_SERIAL_EITHER_OR_IDIOM_RE = re.compile(
+        rf"(?<!\w){UNDER_NO_CIRCUMSTANCES_IDIOM_PATTERN}"
+    )
+    _PROHIBITIVE_SERIAL_EITHER_OR_TAIL_RE = re.compile(
+        rf"^{UNDER_NO_CIRCUMSTANCES_INVERSION_PATTERN}"
+        rf"(?:\s+ever\b)?"
+        rf"(?:\s+{adverb}){{0,2}}"
+        rf"\s+{DARE_SERIAL_EITHER_OR_PATTERN}"
+        rf"(?:\s+{adverb}){{0,2}}"
+        rf"\s+either(?!\w)(?!\s*,)"
+        rf"(?:\s+{adverb}){{0,2}}\s+"
+        rf"{item}"
+        rf"(?:\s*,\s+{item})*"
+        rf"(?:\s*,?\s+(?:or|nor)(?!\w)(?:\s+{adverb}){{0,2}}\s+{item})+"
+    )
+    return (
+        _PROHIBITIVE_SERIAL_EITHER_OR_IDIOM_RE,
+        _PROHIBITIVE_SERIAL_EITHER_OR_TAIL_RE,
+    )
+
+
+def _has_prohibitive_serial_either_or_action_before_keyword(
+    text: str, keyword: str
+) -> bool:
+    """True when a prohibitive idiom scopes over a proceed-serial plus "either ... or/nor".
+
+    "Under no circumstances go and either cancel or book" rules out both
+    actions. The prohibitive gap does not cross "either", and the prohibitive
+    either/or scan does not match because "go and" / "go ahead" / "try and"
+    are not its bridge. A comma right after "either", or "please" before the
+    serial, is an aside. "Under no circumstances go and either cancel"
+    without "or"/"nor" stays executable. Subject-first and "can"/"could"
+    stay executable. "For no reason" is not this idiom.
+    """
+    if "either" not in text:
+        return False
+
+    # "neither" contains the letters "either". Only a standalone word counts,
+    # and a comma immediately after it is an aside.
+    if re.search(r"(?<!\w)either(?!\w)(?!\s*,)", text) is None:
+        return False
+
+    if re.search(r"(?<!\w)(?:or|nor)(?!\w)", text) is None:
+        return False
+
+    if not _has_prohibitive_idiom_marker(text):
+        return False
+
+    if re.search(
+        r"(?<!\w)(?:go(?:ing)?\s+(?:and|ahead|through)|come\s+and|try(?:ing)?\s+)",
+        text,
+    ) is None:
+        return False
+
+    idiom_re, tail_re = _prohibitive_serial_either_or_res()
+    keyword_pattern = _keyword_pattern(keyword)
+    for idiom in idiom_re.finditer(text):
+        match = tail_re.match(text[idiom.end() :])
+        if match is not None and re.search(keyword_pattern, match.group(0)):
+            return True
+
+    return False
+
+
 def _for_no_reason_either_or_res() -> tuple[re.Pattern[str], re.Pattern[str]]:
     """Compiled once. The idiom anchor and the either/or tail do not change per keyword."""
     global _FOR_NO_REASON_EITHER_OR_IDIOM_RE, _FOR_NO_REASON_EITHER_OR_TAIL_RE
@@ -6070,6 +6192,9 @@ def _has_negation_before_keyword(text: str, keyword: str) -> bool:
         return True
 
     if _has_prohibitive_either_or_action_before_keyword(text, keyword):
+        return True
+
+    if _has_prohibitive_serial_either_or_action_before_keyword(text, keyword):
         return True
 
     if _has_for_no_reason_either_or_action_before_keyword(text, keyword):
