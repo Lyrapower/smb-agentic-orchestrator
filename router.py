@@ -1823,9 +1823,10 @@ _PROHIBITIVE_EITHER_OR_TAIL_RE: re.Pattern[str] | None = None
 # ("Under no circumstances I will go and either cancel or book") and
 # "can"/"could" stay executable. Nested "ask them to go and either" and
 # "going to go and either" are not this scan. "For no reason go and either"
-# is not this idiom. Not a suffix scan. Do not add these serials to the
-# prohibitive either/or bridge. Do not add "either" to the prohibitive gap.
-# Do not fold this into the dare-serial head. Do not fast-reject on bare
+# is the for-no-reason serial either/or scan, not this idiom. Not a suffix
+# scan. Do not add these serials to the prohibitive either/or bridge. Do not
+# add "either" to the prohibitive gap. Do not fold this into the dare-serial
+# head or the for-no-reason serial head. Do not fast-reject on bare
 # "either", bare "or", bare "nor", bare "go", bare "come", bare "try", or
 # bare "and".
 _PROHIBITIVE_SERIAL_EITHER_OR_IDIOM_RE: re.Pattern[str] | None = None
@@ -1846,9 +1847,12 @@ _PROHIBITIVE_SERIAL_EITHER_OR_TAIL_RE: re.Pattern[str] | None = None
 # either cancel or book" stays executable: the base without "either" is not
 # a sentence-initial prohibition. Inversion that already eats "either" as a
 # subject token ("For no reason will I either cancel") stays on the existing
-# prefix. Not a suffix scan. Do not add "either" to the for-no-reason gap.
-# Do not fold this into the prohibitive either/or scan. Do not fast-reject
-# on bare "either", bare "or", bare "nor", or bare "reason".
+# prefix. "go and" / "come and" / "go ahead" / "go through with" / "try and"
+# are not this bridge: they are the for-no-reason serial either/or scan.
+# Not a suffix scan. Do not add "either" to the for-no-reason gap. Do not
+# fold this into the prohibitive either/or scan. Do not fold the serial scan
+# into this head. Do not fast-reject on bare "either", bare "or", bare
+# "nor", or bare "reason".
 FOR_NO_REASON_EITHER_OR_IDIOM_PATTERN = (
     rf"(?:"
     rf"(?:^|(?<=[.!?]\s)){FOR_NO_REASON_IDIOM_PATTERN}"
@@ -1861,6 +1865,37 @@ FOR_NO_REASON_EITHER_OR_IDIOM_PATTERN = (
 )
 _FOR_NO_REASON_EITHER_OR_IDIOM_RE: re.Pattern[str] | None = None
 _FOR_NO_REASON_EITHER_OR_TAIL_RE: re.Pattern[str] | None = None
+# "For no reason go and either cancel or book" / "For no reason go ahead and
+# either cancel or reschedule" / "For no reason try and either cancel or
+# book" put a proceed-serial between the idiom and "either". The for-no-reason
+# gap already accepts "go and" / "come and" / "go ahead" / "go through with" /
+# "try and", but "either" is not a gap token, so that conjunction never reaches
+# the keyword. /execute performed the refused action ("For no reason go and
+# either cancel or book" cancelled; "For no reason go and either cancel or
+# reschedule" rescheduled; "For no reason go and either cancel or book a new
+# appointment" booked). The for-no-reason either/or scan does not own this:
+# those serials are not its bridge. "For no reason try to either cancel or
+# book" stays on that scan ("try to" is the bridge; "try and" is not). A comma
+# after "either", or "please" before the serial, is an aside ("For no reason
+# go and either, please cancel", "For no reason, please go and either cancel
+# or reschedule"). A comma between the serial and "either" stays affirmative
+# ("For no reason go ahead, either cancel or book", "For no reason go, and
+# either cancel"). "For no reason go and either cancel" without "or"/"nor"
+# still executes. Subject-first ("For no reason I will go and either cancel
+# or book") and "can"/"could" stay executable. Clause-final "cancel for no
+# reason" and parenthetical "I will, for no reason, go and either cancel or
+# book" stay affirmative. "And for no reason go and either cancel or book"
+# stays executable: the base without "either" is not a sentence-initial
+# prohibition. Nested "ask them to go and either" and "going to go and
+# either" are not this scan. "go and try to" is not this serial. "Under no
+# circumstances go and either" is the prohibitive serial scan. Not a suffix
+# scan. Do not add these serials to the for-no-reason either/or bridge. Do
+# not add "either" to the for-no-reason gap. Do not fold this into the
+# prohibitive-serial head. Do not fast-reject on bare "either", bare "or",
+# bare "nor", bare "reason", bare "go", bare "come", bare "try", or bare
+# "and".
+_FOR_NO_REASON_SERIAL_EITHER_OR_IDIOM_RE: re.Pattern[str] | None = None
+_FOR_NO_REASON_SERIAL_EITHER_OR_TAIL_RE: re.Pattern[str] | None = None
 # "Don't you dare either cancel or book" / "How dare you either cancel or
 # reschedule" / "I wouldn't dare to either cancel or book" put "either"
 # between the dare head and the action. The dare head ends at "dare" / "to" /
@@ -1908,9 +1943,10 @@ _DARE_EITHER_OR_TAIL_RE: re.Pattern[str] | None = None
 # "I don't dare say go and either" are not this head. Nested "ask them to go
 # and either" is not this scan. Not a suffix scan. Do not add these serials
 # to the dare either/or bridge. Do not add "either" to the dare gap. The
-# prohibitive serial either/or scan reuses the proceed-serial below and does
-# not share this head. Do not fast-reject on bare "dare", bare "either",
-# bare "or", bare "nor", bare "go", bare "come", bare "try", or bare "and".
+# prohibitive serial either/or scan and the for-no-reason serial either/or
+# scan reuse the proceed-serial below and do not share this head. Do not
+# fast-reject on bare "dare", bare "either", bare "or", bare "nor", bare
+# "go", bare "come", bare "try", or bare "and".
 DARE_SERIAL_EITHER_OR_PATTERN = (
     rf"(?:"
     rf"(?:try|trying)(?!\w)(?:\s+{NEGATION_GAP_TOKEN_PATTERN}){{0,3}}\s+and(?!\w)"
@@ -6080,7 +6116,8 @@ def _has_for_no_reason_either_or_action_before_keyword(text: str, keyword: str) 
     for-no-reason gap does not cross "either". A comma right after "either"
     is an aside. Clause-final and parenthetical "for no reason" stay
     affirmative. Subject-first and "can"/"could" stay executable. This is
-    not the prohibitive either/or scan.
+    not the prohibitive either/or scan. "go and" / "go ahead" / "try and"
+    are the for-no-reason serial either/or scan, not this one.
     """
     if "either" not in text or "for no reason" not in text:
         return False
@@ -6094,6 +6131,97 @@ def _has_for_no_reason_either_or_action_before_keyword(text: str, keyword: str) 
         return False
 
     idiom_re, tail_re = _for_no_reason_either_or_res()
+    keyword_pattern = _keyword_pattern(keyword)
+    for idiom in idiom_re.finditer(text):
+        match = tail_re.match(text[idiom.end() :])
+        if match is not None and re.search(keyword_pattern, match.group(0)):
+            return True
+
+    return False
+
+
+def _for_no_reason_serial_either_or_res() -> tuple[re.Pattern[str], re.Pattern[str]]:
+    """Compiled once. The idiom anchor and the serial either/or tail do not change per keyword."""
+    global _FOR_NO_REASON_SERIAL_EITHER_OR_IDIOM_RE, _FOR_NO_REASON_SERIAL_EITHER_OR_TAIL_RE
+    if (
+        _FOR_NO_REASON_SERIAL_EITHER_OR_IDIOM_RE is not None
+        and _FOR_NO_REASON_SERIAL_EITHER_OR_TAIL_RE is not None
+    ):
+        return (
+            _FOR_NO_REASON_SERIAL_EITHER_OR_IDIOM_RE,
+            _FOR_NO_REASON_SERIAL_EITHER_OR_TAIL_RE,
+        )
+
+    adverb = NEGATION_ADVERB_PATTERN
+    determiner = SPEECH_ACT_NOUN_OBJECT_DETERMINER_PATTERN
+    conjunct = (
+        rf"(?:(?:{NEITHER_NOR_BRIDGE_PATTERN})\s+)?"
+        rf"(?:(?:{NEITHER_NOR_NOUN_VERB_PATTERN})\s+)?"
+        rf"(?:(?:{determiner})\s+)?"
+        rf"(?:{_action_keyword_alternation()})"
+        rf"(?:\s+{NEITHER_NOR_OBJECT_TOKEN_PATTERN}){{0,6}}"
+    )
+    generic = (
+        rf"(?:to\s+)?"
+        rf"(?:(?:{determiner})\s+)?"
+        rf"{NEITHER_NOR_OBJECT_TOKEN_PATTERN}"
+        rf"(?:\s+{NEITHER_NOR_OBJECT_TOKEN_PATTERN}){{0,5}}"
+    )
+    item = rf"(?:{conjunct}|{generic})"
+    _FOR_NO_REASON_SERIAL_EITHER_OR_IDIOM_RE = re.compile(
+        rf"(?<!\w){FOR_NO_REASON_EITHER_OR_IDIOM_PATTERN}"
+    )
+    _FOR_NO_REASON_SERIAL_EITHER_OR_TAIL_RE = re.compile(
+        rf"^{UNDER_NO_CIRCUMSTANCES_INVERSION_PATTERN}"
+        rf"(?:\s+ever\b)?"
+        rf"(?:\s+{adverb}){{0,2}}"
+        rf"\s+{DARE_SERIAL_EITHER_OR_PATTERN}"
+        rf"(?:\s+{adverb}){{0,2}}"
+        rf"\s+either(?!\w)(?!\s*,)"
+        rf"(?:\s+{adverb}){{0,2}}\s+"
+        rf"{item}"
+        rf"(?:\s*,\s+{item})*"
+        rf"(?:\s*,?\s+(?:or|nor)(?!\w)(?:\s+{adverb}){{0,2}}\s+{item})+"
+    )
+    return (
+        _FOR_NO_REASON_SERIAL_EITHER_OR_IDIOM_RE,
+        _FOR_NO_REASON_SERIAL_EITHER_OR_TAIL_RE,
+    )
+
+
+def _has_for_no_reason_serial_either_or_action_before_keyword(
+    text: str, keyword: str
+) -> bool:
+    """True when "for no reason" scopes over a proceed-serial plus "either ... or/nor".
+
+    "For no reason go and either cancel or book" rules out both actions. The
+    for-no-reason gap does not cross "either", and the for-no-reason either/or
+    scan does not match because "go and" / "go ahead" / "try and" are not its
+    bridge. A comma right after "either", or "please" before the serial, is an
+    aside. "For no reason go and either cancel" without "or"/"nor" stays
+    executable. Subject-first and "can"/"could" stay executable. Clause-final
+    and parenthetical "for no reason" stay affirmative. "Under no
+    circumstances" is not this idiom.
+    """
+    if "either" not in text or "for no reason" not in text:
+        return False
+
+    # "neither" contains the letters "either". Only a standalone word counts,
+    # and a comma immediately after it is an aside. "reasons" contains
+    # "reason" and is not this idiom.
+    if re.search(r"(?<!\w)either(?!\w)(?!\s*,)", text) is None:
+        return False
+
+    if re.search(r"(?<!\w)(?:or|nor)(?!\w)", text) is None:
+        return False
+
+    if re.search(
+        r"(?<!\w)(?:go(?:ing)?\s+(?:and|ahead|through)|come\s+and|try(?:ing)?\s+)",
+        text,
+    ) is None:
+        return False
+
+    idiom_re, tail_re = _for_no_reason_serial_either_or_res()
     keyword_pattern = _keyword_pattern(keyword)
     for idiom in idiom_re.finditer(text):
         match = tail_re.match(text[idiom.end() :])
@@ -6198,6 +6326,9 @@ def _has_negation_before_keyword(text: str, keyword: str) -> bool:
         return True
 
     if _has_for_no_reason_either_or_action_before_keyword(text, keyword):
+        return True
+
+    if _has_for_no_reason_serial_either_or_action_before_keyword(text, keyword):
         return True
 
     if _has_dare_either_or_action_before_keyword(text, keyword):
