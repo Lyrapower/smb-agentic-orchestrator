@@ -1746,13 +1746,20 @@ NEITHER_NOR_OBJECT_TOKEN_PATTERN = (
 # scan ("I will cancel either way"). "I refuse to either cancel or book"
 # is the speech-act either/or scan, not this one. Do not add "either" to
 # NEGATION_PREFIX_PATTERN. Do not fast-reject on bare "either" or bare "or".
+# "I'm not allowed to either cancel or book" / "I'm not permitted to either
+# cancel or reschedule" use the same to-bridge as "supposed" / "willing".
+# The participle is not a gap token, so "either" never reached the keyword
+# and /execute cancelled, rescheduled, or booked the appointment the patient
+# was not allowed to touch. "go and either", "try to either", "being
+# allowed", and "allowing them to either" are not this bridge. Do not fold
+# them in. Do not add "allowed" or "permitted" to NEGATION_PREFIX_PATTERN.
 NOT_EITHER_OR_BEFORE_BRIDGE_PATTERN = (
     r"(?:going\s+to|gonna|wanna|about\s+to|"
     r"(?:want|wants|wanted|wanting|need|needs|needed|needing|"
     r"plan|plans|planned|planning|intend|intends|intended|intending|"
     r"try|trying|hope|hopes|hoped|hoping|mean|meant|meaning|"
     r"wish|wishes|wished|like|likes|"
-    r"supposed|willing|ready|prepared)\s+to|"
+    r"supposed|willing|ready|prepared|allowed|permitted)\s+to|"
     r"want|wants|wanted|need|needs|needed|plan|plans|intend|intends|"
     r"hope|hopes|wish|wishes|like|likes|"
     r"to)"
@@ -5644,7 +5651,10 @@ def _has_not_either_or_action_before_keyword(text: str, keyword: str) -> bool:
     shared gap does not cross "either", and the neither/nor scan does not
     match because the word is "either". A comma right after "either", or
     between the negation and "either", is an aside. "can't"/"cannot" are
-    not this scan. Bare "Either cancel or reschedule" stays a choice.
+    not this scan. "I'm not allowed to either cancel or book" and "I'm not
+    permitted to either cancel or reschedule" are this scan. "go and
+    either", "try to either", "being allowed", and "allowing them to
+    either" are not. Bare "Either cancel or reschedule" stays a choice.
     """
     if "either" not in text:
         return False
