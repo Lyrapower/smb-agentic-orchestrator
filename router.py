@@ -1768,9 +1768,16 @@ NEITHER_NOR_OBJECT_TOKEN_PATTERN = (
 # cancelled, rescheduled, or booked. "go and either", "try to either",
 # "being ordered", "ordering them to either", "gonna be ordered", "don't
 # be ordered", and "don't order you" are not this bridge. Do not fold
-# them in. Do not fold "told", "asked", "instructed", "directed",
-# "ordered into", or "under orders". Do not add these participles to
-# NEGATION_PREFIX_PATTERN.
+# them in. "I'm not told to either cancel or book" / "I'm not asked to
+# either cancel or reschedule" / "I'm not instructed to either cancel
+# or book" / "I'm not directed to either cancel or book" are the same
+# participle. "either" is not a gap token, so the delegated path never
+# reached the keyword and /execute cancelled, rescheduled, or booked.
+# "go and either", "try to either", "being told", "telling them to
+# either", "gonna be told", "don't be told", and "don't tell you" are
+# not this bridge. Do not fold them in. Do not fold "requested",
+# "advised", "authorized", "urged", "told into", or "under orders".
+# Do not add these participles to NEGATION_PREFIX_PATTERN.
 NOT_EITHER_OR_BEFORE_BRIDGE_PATTERN = (
     r"(?:going\s+to|gonna|wanna|about\s+to|"
     r"(?:want|wants|wanted|wanting|need|needs|needed|needing|"
@@ -1779,7 +1786,8 @@ NOT_EITHER_OR_BEFORE_BRIDGE_PATTERN = (
     r"wish|wishes|wished|like|likes|"
     r"supposed|willing|ready|prepared|allowed|permitted|"
     r"required|obliged|obligated|forced|expected|"
-    r"compelled|mandated|pressured|coerced|ordered)\s+to|"
+    r"compelled|mandated|pressured|coerced|ordered|"
+    r"told|asked|instructed|directed)\s+to|"
     r"want|wants|wanted|need|needs|needed|plan|plans|intend|intends|"
     r"hope|hopes|wish|wishes|like|likes|"
     r"to)"
@@ -5674,11 +5682,12 @@ def _has_not_either_or_action_before_keyword(text: str, keyword: str) -> bool:
     not this scan. "I'm not allowed to either cancel or book", "I'm not
     permitted to either cancel or reschedule", "I'm not required to
     either cancel or book", "I'm not compelled to either cancel or
-    book", and "I'm not ordered to either cancel or book" are this scan.
-    "go and either", "try to either", "being required", "being compelled",
-    "being ordered", "requiring them to either", "compelling them to
-    either", and "ordering them to either" are not. Bare "Either cancel
-    or reschedule" stays a choice.
+    book", "I'm not ordered to either cancel or book", and "I'm not
+    told to either cancel or book" are this scan. "go and either",
+    "try to either", "being required", "being compelled", "being
+    ordered", "being told", "requiring them to either", "compelling
+    them to either", "ordering them to either", and "telling them to
+    either" are not. Bare "Either cancel or reschedule" stays a choice.
     """
     if "either" not in text:
         return False
