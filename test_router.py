@@ -13006,6 +13006,88 @@ class RouterTests(unittest.TestCase):
 
                 self.assertEqual(intent, expected_intent)
 
+    def test_negated_purpose_to_does_not_route_to_action(self) -> None:
+        examples = (
+            "I'm not calling to cancel",
+            "I'm not calling to cancel my appointment",
+            "I am not calling to cancel",
+            "We're not calling to cancel",
+            "I'm not calling to reschedule",
+            "I'm not calling to book a new appointment",
+            "I'm not calling to cancel or reschedule",
+            "I'm not calling to cancel or book",
+            "I'm not calling to cancel, reschedule, or book",
+            "I'm not calling to cancel my appointment or reschedule",
+            "I'm not calling to call off my appointment",
+            "Don't call to cancel",
+            "Please do not call to cancel",
+            "Please don't call to cancel my appointment",
+            "Never call to cancel",
+            "I didn't call to cancel",
+            "I wasn't calling to cancel",
+            "I'm not just calling to cancel",
+            "I'm not only calling to cancel",
+            "I'm not calling just to cancel",
+            "I'm not calling you to cancel",
+            "I'm not calling the office to cancel",
+            "I'm not calling in to cancel",
+            "Please tell them not to call to cancel",
+            "I'm not here to cancel",
+            "I'm not here to reschedule",
+            "I'm not here to book a new appointment",
+            "I'm not here to cancel or reschedule",
+            "Not here to cancel",
+            "I'm not writing to cancel",
+            "I'm not writing to make an appointment",
+            "I'm not emailing to cancel",
+            "I'm not texting to cancel",
+            "I'm not messaging to cancel",
+            "I'm not phoning to cancel",
+            "I'm not contacting you to cancel",
+            "I'm not reaching out to cancel",
+            "I'm not coming to cancel",
+            "I'm not coming in to cancel",
+            "I'm not visiting to cancel",
+            "The office is not calling to cancel",
+            "I'm not gonna call to cancel",
+            "I'm not gonna be calling to cancel",
+            "I don't wanna call to cancel",
+            "NOT CALLING TO CANCEL",
+        )
+
+        for text in examples:
+            with self.subTest(text=text):
+                intent, _ = route_intent(text)
+
+                self.assertEqual(intent, "no_action")
+
+    def test_negated_purpose_to_mixed_messages_still_route_to_action(self) -> None:
+        examples = (
+            ("I'm calling to cancel", "cancel"),
+            ("I'm here to cancel", "cancel"),
+            ("I'm writing to cancel", "cancel"),
+            ("I'm not calling, please cancel", "cancel"),
+            ("I'm not calling. Please cancel", "cancel"),
+            ("I'm not here, please cancel", "cancel"),
+            ("I'm not here. Please cancel", "cancel"),
+            ("Not calling, please cancel", "cancel"),
+            ("I'm not calling to wait, please cancel", "cancel"),
+            ("I'm not here to chat, please cancel", "cancel"),
+            ("I'm not calling to cancel, please reschedule", "reschedule"),
+            ("I'm not calling to reschedule, please cancel", "cancel"),
+            ("Please cancel, I'm not calling to reschedule", "cancel"),
+            ("I'm not calling to cancel, please book a new appointment", "schedule"),
+            ("I'm not here to cancel, please reschedule", "reschedule"),
+            ("Please cancel my appointment", "cancel"),
+            ("I want a new appointment", "schedule"),
+        )
+
+        for text, expected_intent in examples:
+            with self.subTest(text=text):
+                intent, _ = route_intent(text)
+
+                self.assertEqual(intent, expected_intent)
+
 
 if __name__ == "__main__":
     unittest.main()

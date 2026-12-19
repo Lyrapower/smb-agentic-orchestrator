@@ -2092,6 +2092,27 @@ OPERATIONAL_NEGATION_VERB_PATTERN = (
     r"begin|begins|began|begun|handle|handles|handled|complete|completes|completed|"
     r"perform|performs|performed)"
 )
+# "I'm not calling to cancel" / "Don't call to cancel" / "I'm not here to
+# cancel" say the contact is not for that action. These heads are not
+# intent-bridge verbs, and "to" is excluded from the generic gap, so the
+# keyword stayed live and /execute cancelled, rescheduled, or booked.
+# Optional "to" before the head covers "Please tell them not to call to
+# cancel". A comma or "please" still starts a new clause ("I'm not calling,
+# please cancel"). Do not add these heads to
+# INTENT_BRIDGE_TO_TAKING_VERB_PATTERN.
+NEGATION_PURPOSE_HEAD_PATTERN = (
+    r"(?:calling|calls|called|call|"
+    r"phoning|phones|phoned|phone|"
+    r"writing|writes|wrote|write|"
+    r"emailing|emails|emailed|email|"
+    r"texting|texts|texted|text|"
+    r"messaging|messages|messaged|message|"
+    r"contacting|contacts|contacted|contact|"
+    r"coming|comes|came|come|"
+    r"visiting|visits|visited|visit|"
+    r"reaching\s+out|"
+    r"here|there)"
+)
 NEGATION_TARGET_GAP_PATTERN = (
     r"(?:"
     r"(?:"
@@ -2135,6 +2156,10 @@ NEGATION_TARGET_GAP_PATTERN = (
     rf"\s+go(?:ing)?\s+through\s+with(?:\s+{GO_AHEAD_DETERMINER_PATTERN})?"
     rf"|"
     rf"\s+{GO_AND_COME_AND_PATTERN}"
+    rf"|"
+    rf"\s+{NEGATION_PURPOSE_HEAD_PATTERN}"
+    rf"(?:\s+{NEGATION_SAME_CLAUSE_GAP_TOKEN_NO_COMMA_PATTERN}){{0,4}}"
+    rf"\s+to"
     rf")?"
     rf"|(?:\s+{NEGATION_ADVERB_PATTERN}){{0,2}}"
     rf"(?:\s+{NEGATION_BE_AUXILIARY_PATTERN})?\s+"
@@ -2224,6 +2249,13 @@ NEGATION_TARGET_GAP_PATTERN = (
     rf"(?:\s+{NEGATION_DELEGATED_GAP_TOKEN_NO_COMMA_PATTERN}){{1,6}}"
     rf"{NEGATION_EMPHASIS_PATTERN}"
     r")"
+    rf"|(?:\s+{NEGATION_ADVERB_PATTERN}){{0,2}}"
+    rf"(?:\s+{NEGATION_BE_AUXILIARY_PATTERN})?"
+    rf"(?:\s+only)?"
+    rf"(?:\s+to)?"
+    rf"\s+{NEGATION_PURPOSE_HEAD_PATTERN}"
+    rf"(?:\s+{NEGATION_SAME_CLAUSE_GAP_TOKEN_NO_COMMA_PATTERN}){{0,4}}"
+    rf"\s+to"
     r")"
     rf"{NEGATION_TRAILING_ADVERB_PATTERN}"
     r")?"
