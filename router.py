@@ -2357,10 +2357,6 @@ def _keyword_pattern(keyword: str) -> str:
     return rf"(?<!\w){re.escape(keyword)}(?!\w)"
 
 
-def _contains_keyword(text: str, keyword: str) -> bool:
-    return re.search(_keyword_pattern(keyword), text) is not None
-
-
 def _action_keywords() -> tuple[str, ...]:
     return tuple(keyword for keywords in INTENT_KEYWORDS.values() for keyword in keywords)
 
@@ -6769,26 +6765,94 @@ def _is_negated_keyword(text: str, intent: str, keyword: str) -> bool:
     return False
 
 
+# Same-keyword repeats are scored per occurrence. A negated or informational
+# first mention must not hide a later live request, e.g. "I couldn't cancel,
+# please cancel" or "How do I cancel? Please cancel my appointment".
+# The mask is outside the gap-token charset so a delegated/operational scan
+# cannot skip the masked mention and treat the later request as negated.
+KEYWORD_OCCURRENCE_MASK = "@@@"
+
+
+def _keyword_occurrence_spans(text: str, keyword: str) -> tuple[tuple[int, int], ...]:
+    return tuple(
+        (match.start(), match.end())
+        for match in re.finditer(_keyword_pattern(keyword), text)
+    )
+
+
+def _text_with_other_keyword_occurrences_masked(
+    text: str,
+    keyword: str,
+    keep_start: int,
+    keep_end: int,
+) -> str:
+    parts: list[str] = []
+    last = 0
+    for start, end in _keyword_occurrence_spans(text, keyword):
+        parts.append(text[last:start])
+        if start == keep_start and end == keep_end:
+            parts.append(text[start:end])
+        else:
+            parts.append(KEYWORD_OCCURRENCE_MASK)
+        last = end
+    parts.append(text[last:])
+    return "".join(parts)
+
+
+def _keyword_has_live_occurrence(text: str, intent: str, keyword: str) -> bool:
+    spans = _keyword_occurrence_spans(text, keyword)
+    if not spans:
+        return False
+
+    if len(spans) == 1:
+        return not _is_ignored_keyword_context(
+            text, intent, keyword
+        ) and not _is_negated_keyword(text, intent, keyword)
+
+    for start, end in spans:
+        masked = _text_with_other_keyword_occurrences_masked(
+            text, keyword, start, end
+        )
+        if _is_ignored_keyword_context(masked, intent, keyword):
+            continue
+        if _is_negated_keyword(masked, intent, keyword):
+            continue
+        return True
+    return False
+
+
+def _keyword_has_only_negated_occurrences(text: str, intent: str, keyword: str) -> bool:
+    spans = _keyword_occurrence_spans(text, keyword)
+    if not spans:
+        return False
+
+    if len(spans) == 1:
+        return not _is_ignored_keyword_context(
+            text, intent, keyword
+        ) and _is_negated_keyword(text, intent, keyword)
+
+    saw_negated = False
+    for start, end in spans:
+        masked = _text_with_other_keyword_occurrences_masked(
+            text, keyword, start, end
+        )
+        if _is_ignored_keyword_context(masked, intent, keyword):
+            continue
+        if _is_negated_keyword(masked, intent, keyword):
+            saw_negated = True
+            continue
+        return False
+    return saw_negated
+
+
 def _count_keyword_hits(text: str, intent: str, keywords: Iterable[str]) -> int:
     hits = 0
     for keyword in keywords:
         if intent == "cancel" and keyword in IMPLIED_CANCEL_KEYWORDS:
             continue
 
-        if not _contains_keyword(text, keyword):
-            continue
-
-        if _is_ignored_keyword_context(text, intent, keyword):
-            continue
-
-        if _is_negated_keyword(
-            text,
-            intent,
-            keyword,
-        ):
-            continue
-
-        hits += 1
+        if _keyword_has_live_occurrence(text, intent, keyword):
+            hits += 1
     return hits
 
 
@@ -6796,9 +6860,7 @@ def _count_negated_keyword_hits(text: str, intent: str, keywords: Iterable[str])
     return sum(
         1
         for keyword in keywords
-        if _contains_keyword(text, keyword)
-        and not _is_ignored_keyword_context(text, intent, keyword)
-        and _is_negated_keyword(text, intent, keyword)
+        if _keyword_has_only_negated_occurrences(text, intent, keyword)
     )
 
 

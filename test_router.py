@@ -13088,6 +13088,59 @@ class RouterTests(unittest.TestCase):
 
                 self.assertEqual(intent, expected_intent)
 
+    def test_later_same_keyword_request_still_routes_to_action(self) -> None:
+        examples = (
+            ("I couldn't cancel yet, please cancel", "cancel"),
+            ("I couldn't cancel, please cancel", "cancel"),
+            ("I couldn't cancel. Please cancel my appointment.", "cancel"),
+            ("I couldn't cancel online so please cancel", "cancel"),
+            ("I could not cancel online. Please cancel my appointment", "cancel"),
+            ("I didn't cancel, please cancel", "cancel"),
+            ("I didn't cancel yet, please cancel", "cancel"),
+            ("The appointment didn't cancel, please cancel it", "cancel"),
+            ("We couldn't cancel, please cancel for us", "cancel"),
+            ("I couldn't reschedule, please reschedule", "reschedule"),
+            ("I didn't reschedule, please reschedule", "reschedule"),
+            ("I couldn't book yet, please book a new appointment", "schedule"),
+            ("How do I cancel? Please cancel my appointment", "cancel"),
+            ("Can you tell me how to cancel? Please cancel my appointment", "cancel"),
+            (
+                "What is the process to cancel an appointment? Please cancel my appointment",
+                "cancel",
+            ),
+            ("How do I reschedule? Please reschedule", "reschedule"),
+            ("I haven't canceled yet, please cancel", "cancel"),
+            ("I couldn't cancel, please reschedule", "reschedule"),
+            ("I couldn't reschedule, please cancel", "cancel"),
+        )
+
+        for text, expected_intent in examples:
+            with self.subTest(text=text):
+                intent, _ = route_intent(text)
+
+                self.assertEqual(intent, expected_intent)
+
+    def test_fully_negated_or_informational_same_keyword_stays_no_action(self) -> None:
+        examples = (
+            "I couldn't cancel my appointment",
+            "I couldn't cancel my appointment online",
+            "I didn't cancel my appointment",
+            "Please don't cancel my appointment",
+            "Please don't cancel or reschedule",
+            "How do I cancel my appointment?",
+            "Can you tell me how to cancel my appointment?",
+            "How do I reschedule my appointment?",
+            "What is the process to cancel an appointment?",
+            "I couldn't reschedule my appointment",
+            "I couldn't book a new appointment",
+        )
+
+        for text in examples:
+            with self.subTest(text=text):
+                intent, _ = route_intent(text)
+
+                self.assertEqual(intent, "no_action")
+
 
 if __name__ == "__main__":
     unittest.main()
