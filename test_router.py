@@ -13141,6 +13141,47 @@ class RouterTests(unittest.TestCase):
 
                 self.assertEqual(intent, "no_action")
 
+    def test_later_same_keyword_retraction_stays_no_action(self) -> None:
+        examples = (
+            "Please cancel. Don't cancel.",
+            "Please cancel. Do not cancel.",
+            "Please cancel, don't cancel",
+            "Please cancel my appointment. Please don't cancel.",
+            "Please cancel. Please don't cancel my appointment.",
+            "Please cancel. Wait, don't cancel.",
+            "Please cancel. Actually, don't cancel.",
+            "Please cancel. On second thought, don't cancel.",
+            "Please cancel. I don't want to cancel.",
+            "I want to cancel. Don't cancel.",
+            "Don't cancel. Please cancel. Don't cancel.",
+            "I couldn't cancel. Please cancel. Don't cancel.",
+            "Please reschedule. Don't reschedule.",
+            "Please book a new appointment. Don't book.",
+            "Please schedule. Don't schedule.",
+            "Please postpone. Don't postpone.",
+        )
+
+        for text in examples:
+            with self.subTest(text=text):
+                intent, _ = route_intent(text)
+
+                self.assertEqual(intent, "no_action")
+
+    def test_later_same_keyword_request_after_retraction_still_routes(self) -> None:
+        examples = (
+            ("Don't cancel. Please cancel.", "cancel"),
+            ("Please don't cancel, please cancel", "cancel"),
+            ("Please cancel. Don't cancel. Please cancel.", "cancel"),
+            ("Please don't cancel. Cancel it anyway.", "cancel"),
+            ("Please reschedule. Don't reschedule. Please reschedule.", "reschedule"),
+        )
+
+        for text, expected_intent in examples:
+            with self.subTest(text=text):
+                intent, _ = route_intent(text)
+
+                self.assertEqual(intent, expected_intent)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -6768,6 +6768,8 @@ def _is_negated_keyword(text: str, intent: str, keyword: str) -> bool:
 # Same-keyword repeats are scored per occurrence. A negated or informational
 # first mention must not hide a later live request, e.g. "I couldn't cancel,
 # please cancel" or "How do I cancel? Please cancel my appointment".
+# The last decisive occurrence wins, so a later retraction such as
+# "Please cancel. Don't cancel." stays no_action.
 # The mask is outside the gap-token charset so a delegated/operational scan
 # cannot skip the masked mention and treat the later request as negated.
 KEYWORD_OCCURRENCE_MASK = "@@@"
@@ -6799,50 +6801,36 @@ def _text_with_other_keyword_occurrences_masked(
     return "".join(parts)
 
 
-def _keyword_has_live_occurrence(text: str, intent: str, keyword: str) -> bool:
+def _last_decisive_keyword_occurrence_is_live(
+    text: str, intent: str, keyword: str
+) -> bool | None:
+    """Return True/False for the last live/negated mention, or None if none decide."""
     spans = _keyword_occurrence_spans(text, keyword)
     if not spans:
-        return False
+        return None
 
     if len(spans) == 1:
-        return not _is_ignored_keyword_context(
-            text, intent, keyword
-        ) and not _is_negated_keyword(text, intent, keyword)
+        if _is_ignored_keyword_context(text, intent, keyword):
+            return None
+        return not _is_negated_keyword(text, intent, keyword)
 
+    last_is_live: bool | None = None
     for start, end in spans:
         masked = _text_with_other_keyword_occurrences_masked(
             text, keyword, start, end
         )
         if _is_ignored_keyword_context(masked, intent, keyword):
             continue
-        if _is_negated_keyword(masked, intent, keyword):
-            continue
-        return True
-    return False
+        last_is_live = not _is_negated_keyword(masked, intent, keyword)
+    return last_is_live
+
+
+def _keyword_has_live_occurrence(text: str, intent: str, keyword: str) -> bool:
+    return _last_decisive_keyword_occurrence_is_live(text, intent, keyword) is True
 
 
 def _keyword_has_only_negated_occurrences(text: str, intent: str, keyword: str) -> bool:
-    spans = _keyword_occurrence_spans(text, keyword)
-    if not spans:
-        return False
-
-    if len(spans) == 1:
-        return not _is_ignored_keyword_context(
-            text, intent, keyword
-        ) and _is_negated_keyword(text, intent, keyword)
-
-    saw_negated = False
-    for start, end in spans:
-        masked = _text_with_other_keyword_occurrences_masked(
-            text, keyword, start, end
-        )
-        if _is_ignored_keyword_context(masked, intent, keyword):
-            continue
-        if _is_negated_keyword(masked, intent, keyword):
-            saw_negated = True
-            continue
-        return False
-    return saw_negated
+    return _last_decisive_keyword_occurrence_is_live(text, intent, keyword) is False
 
 
 def _count_keyword_hits(text: str, intent: str, keywords: Iterable[str]) -> int:
