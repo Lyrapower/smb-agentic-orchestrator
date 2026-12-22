@@ -6770,6 +6770,11 @@ def _is_negated_keyword(text: str, intent: str, keyword: str) -> bool:
 # please cancel" or "How do I cancel? Please cancel my appointment".
 # The last decisive occurrence wins, so a later retraction such as
 # "Please cancel. Don't cancel." stays no_action.
+# The same last-decisive rule applies across synonyms of one intent, so
+# "Please cancel. Don't call off." also stays no_action. Implied keywords
+# such as "new appointment" stay out of that scan: their negation is derived
+# from the explicit synonyms, and a later implied mention must not hide a
+# live "please book".
 # The mask is outside the gap-token charset so a delegated/operational scan
 # cannot skip the masked mention and treat the later request as negated.
 KEYWORD_OCCURRENCE_MASK = "@@@"
@@ -6833,6 +6838,50 @@ def _keyword_has_only_negated_occurrences(text: str, intent: str, keyword: str) 
     return _last_decisive_keyword_occurrence_is_live(text, intent, keyword) is False
 
 
+def _scored_intent_keywords(intent: str, keywords: Iterable[str]) -> tuple[str, ...]:
+    implied = IMPLIED_INTENT_KEYWORDS.get(intent, set())
+    return tuple(keyword for keyword in keywords if keyword not in implied)
+
+
+def _intent_occurrence_spans(
+    text: str, intent: str, keywords: Iterable[str]
+) -> tuple[tuple[int, int, str], ...]:
+    spans: list[tuple[int, int, str]] = []
+    for keyword in _scored_intent_keywords(intent, keywords):
+        for start, end in _keyword_occurrence_spans(text, keyword):
+            spans.append((start, end, keyword))
+    spans.sort(key=lambda item: item[0])
+    return tuple(spans)
+
+
+def _last_decisive_intent_occurrence_is_live(
+    text: str, intent: str, keywords: Iterable[str]
+) -> bool | None:
+    """Return True/False for the last live/negated synonym, or None if none decide."""
+    last_is_live: bool | None = None
+    for start, end, keyword in _intent_occurrence_spans(text, intent, keywords):
+        masked = _text_with_other_keyword_occurrences_masked(
+            text, keyword, start, end
+        )
+        if _is_ignored_keyword_context(masked, intent, keyword):
+            continue
+        last_is_live = not _is_negated_keyword(masked, intent, keyword)
+    return last_is_live
+
+
+def _intent_retracted_by_later_synonym(
+    text: str, intent: str, keywords: Iterable[str]
+) -> bool:
+    present = tuple(
+        keyword
+        for keyword in _scored_intent_keywords(intent, keywords)
+        if _keyword_occurrence_spans(text, keyword)
+    )
+    if len(present) < 2:
+        return False
+    return _last_decisive_intent_occurrence_is_live(text, intent, keywords) is False
+
+
 def _count_keyword_hits(text: str, intent: str, keywords: Iterable[str]) -> int:
     hits = 0
     for keyword in keywords:
@@ -6841,6 +6890,8 @@ def _count_keyword_hits(text: str, intent: str, keywords: Iterable[str]) -> int:
 
         if _keyword_has_live_occurrence(text, intent, keyword):
             hits += 1
+    if hits and _intent_retracted_by_later_synonym(text, intent, keywords):
+        return 0
     return hits
 
 

@@ -1062,7 +1062,7 @@ class RouterTests(unittest.TestCase):
             ("I decline the cancellation, please reschedule", "reschedule"),
             ("I refuse, please cancel my appointment", "cancel"),
             ("I refuse the wait, please cancel my appointment", "cancel"),
-            ("Please cancel my appointment, I refuse the cancellation", "cancel"),
+            ("Please cancel my appointment, I refuse the cancellation", "no_action"),
             ("Please reschedule, I decline the cancellation", "reschedule"),
             ("Please process my appointment cancellation", "cancel"),
             ("I need cancellation of my appointment", "cancel"),
@@ -13174,6 +13174,63 @@ class RouterTests(unittest.TestCase):
             ("Please cancel. Don't cancel. Please cancel.", "cancel"),
             ("Please don't cancel. Cancel it anyway.", "cancel"),
             ("Please reschedule. Don't reschedule. Please reschedule.", "reschedule"),
+        )
+
+        for text, expected_intent in examples:
+            with self.subTest(text=text):
+                intent, _ = route_intent(text)
+
+                self.assertEqual(intent, expected_intent)
+
+    def test_later_synonym_retraction_stays_no_action(self) -> None:
+        examples = (
+            "Please cancel. Don't call off.",
+            "Please cancel. Don't call off my appointment.",
+            "Please cancel my appointment. Don't call off.",
+            "Please call off my appointment. Don't cancel.",
+            "Please call off. Don't cancel.",
+            "Please cancel. Do not call off.",
+            "Please drop appointment. Don't cancel.",
+            "Please remove appointment. Don't cancel.",
+            "Please cancel. Don't drop appointment.",
+            "Please reschedule. Don't postpone.",
+            "Please postpone. Don't reschedule.",
+            "Please move my appointment. Don't reschedule.",
+            "Please reschedule. Don't move my appointment.",
+            "Please rebook. Don't reschedule.",
+            "Please book a new appointment. Don't schedule.",
+            "Please book. Don't schedule.",
+            "Please schedule. Don't book.",
+            "Please arrange. Don't book.",
+            "Please set up an appointment. Don't book.",
+            "Please cancel my appointment, I refuse the cancellation",
+            "Please cancel. I refuse the cancellation.",
+            "Please cancel, I refuse to call off",
+        )
+
+        for text in examples:
+            with self.subTest(text=text):
+                intent, _ = route_intent(text)
+
+                self.assertEqual(intent, "no_action")
+
+    def test_later_synonym_request_after_retraction_still_routes(self) -> None:
+        examples = (
+            ("Don't call off. Please cancel.", "cancel"),
+            ("Please cancel. Don't call off. Please cancel.", "cancel"),
+            ("Please cancel. Don't call off. Please call off.", "cancel"),
+            ("Don't cancel. Please call off.", "cancel"),
+            ("Please don't cancel. Please call off.", "cancel"),
+            ("Please reschedule. Don't postpone. Please reschedule.", "reschedule"),
+            ("Don't postpone. Please reschedule.", "reschedule"),
+            ("Please book. Don't schedule. Please book.", "schedule"),
+            ("Don't book. Please schedule.", "schedule"),
+            ("I couldn't book yet, please book a new appointment", "schedule"),
+            ("Please cancel. Don't postpone.", "cancel"),
+            ("Please reschedule. Don't call off.", "reschedule"),
+            ("Please cancel or call off", "cancel"),
+            ("Please cancel and call off", "cancel"),
+            ("I refuse the cancellation, please cancel my appointment", "cancel"),
         )
 
         for text, expected_intent in examples:
