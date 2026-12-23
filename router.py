@@ -2100,6 +2100,11 @@ OPERATIONAL_NEGATION_VERB_PATTERN = (
 # cancel". A comma or "please" still starts a new clause ("I'm not calling,
 # please cancel"). Do not add these heads to
 # INTENT_BRIDGE_TO_TAKING_VERB_PATTERN.
+# "I'm not calling to either cancel or book" puts "either" after that
+# purpose "to". "either" is not a gap token, so the purpose-to scan never
+# reached the keyword and /execute cancelled, rescheduled, or booked.
+# A comma after "either" is an aside ("I'm not calling to either, please
+# cancel"). Do not add "either" to the generic gap.
 NEGATION_PURPOSE_HEAD_PATTERN = (
     r"(?:calling|calls|called|call|"
     r"phoning|phones|phoned|phone|"
@@ -2113,6 +2118,9 @@ NEGATION_PURPOSE_HEAD_PATTERN = (
     r"reaching\s+out|"
     r"here|there)"
 )
+# Optional correlative after a purpose-to head. Keep it off the generic gap
+# so "Either cancel or reschedule" stays a choice.
+NEGATION_PURPOSE_EITHER_PATTERN = r"(?:\s+either(?!\w)(?!\s*,))?"
 NEGATION_TARGET_GAP_PATTERN = (
     r"(?:"
     r"(?:"
@@ -2160,6 +2168,7 @@ NEGATION_TARGET_GAP_PATTERN = (
     rf"\s+{NEGATION_PURPOSE_HEAD_PATTERN}"
     rf"(?:\s+{NEGATION_SAME_CLAUSE_GAP_TOKEN_NO_COMMA_PATTERN}){{0,4}}"
     rf"\s+to"
+    rf"{NEGATION_PURPOSE_EITHER_PATTERN}"
     rf")?"
     rf"|(?:\s+{NEGATION_ADVERB_PATTERN}){{0,2}}"
     rf"(?:\s+{NEGATION_BE_AUXILIARY_PATTERN})?\s+"
@@ -2256,6 +2265,7 @@ NEGATION_TARGET_GAP_PATTERN = (
     rf"\s+{NEGATION_PURPOSE_HEAD_PATTERN}"
     rf"(?:\s+{NEGATION_SAME_CLAUSE_GAP_TOKEN_NO_COMMA_PATTERN}){{0,4}}"
     rf"\s+to"
+    rf"{NEGATION_PURPOSE_EITHER_PATTERN}"
     r")"
     rf"{NEGATION_TRAILING_ADVERB_PATTERN}"
     r")?"

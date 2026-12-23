@@ -13239,6 +13239,55 @@ class RouterTests(unittest.TestCase):
 
                 self.assertEqual(intent, expected_intent)
 
+    def test_negated_purpose_to_either_or_does_not_route_to_action(self) -> None:
+        examples = (
+            "I'm not calling to either cancel or book",
+            "I'm not calling to either cancel or reschedule",
+            "I'm not calling to either reschedule or book",
+            "I'm not calling to either book or cancel",
+            "I'm not calling to either cancel or book a new appointment",
+            "I'm not calling you to either cancel or book",
+            "I'm not calling just to either cancel or book",
+            "I'm not gonna call to either cancel or book",
+            "Don't call to either cancel or book",
+            "Please don't call to either cancel or reschedule",
+            "I'm not here to either cancel or book",
+            "I'm not here to either cancel or book a new appointment",
+            "I'm not writing to either cancel or book",
+            "I'm not calling to either cancel, reschedule, or book",
+            "I'm not calling to either cancel",
+        )
+
+        for text in examples:
+            with self.subTest(text=text):
+                intent, _ = route_intent(text)
+
+                self.assertEqual(intent, "no_action")
+
+    def test_negated_purpose_to_either_or_mixed_messages_still_route(self) -> None:
+        examples = (
+            ("I'm calling to either cancel or book", "cancel"),
+            ("I'm calling to either cancel or reschedule", "reschedule"),
+            ("Either cancel or book", "cancel"),
+            ("I'm not calling, either cancel or book", "cancel"),
+            ("I'm not calling to either, please cancel", "cancel"),
+            ("I'm not calling to either of those, please cancel", "cancel"),
+            ("I'm not calling to cancel or book", "no_action"),
+            ("I'm not calling to either cancel or book, please reschedule", "reschedule"),
+            ("I'm not calling to either cancel or book. Please cancel.", "cancel"),
+            ("Please cancel, I'm not calling to either reschedule or book", "cancel"),
+            ("I'm not calling to either cancel or reschedule, please book", "schedule"),
+            ("I'm not calling to cancel", "no_action"),
+            ("I'm not calling, please cancel", "cancel"),
+            ("Please cancel my appointment", "cancel"),
+        )
+
+        for text, expected_intent in examples:
+            with self.subTest(text=text):
+                intent, _ = route_intent(text)
+
+                self.assertEqual(intent, expected_intent)
+
 
 if __name__ == "__main__":
     unittest.main()
