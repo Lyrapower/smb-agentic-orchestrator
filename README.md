@@ -36,13 +36,23 @@ Response:
 
 ### POST /execute
 
-Request:
+This branch changes the simulation contract. A classification does not grant permission. For schedule, reschedule and cancel, a local operator must review the exact request and issue a one-use bearer token in a separate terminal in the same working directory as the loopback server. Only use synthetic examples.
 
-```json
-{"intent":"cancel","text":"Cancel my appointment for tomorrow"}
+```sh
+python approval.py cancel "Cancel my appointment"
 ```
 
-Writes an append-only JSONL audit entry to `data/audit_log.jsonl`.
+Read the escaped preview and type the exact action again. Paste the printed token into the local request within 120 seconds. Keep it out of shell history and logs.
+
+```json
+{"intent":"cancel","text":"Cancel my appointment","approval_token":"REPLACE_WITH_OPERATOR_TOKEN"}
+```
+
+The service independently reroutes the text and requires a matching action and exact text in the SQLite grant store. One transaction consumes the token before simulation. A later failure burns the token. A denied request writes no success entry. The no_action path has no appointment effect and requires no grant. The existing JSONL audit stores simulated outcomes and message text. It never stores the approval token field.
+
+Run `python -m unittest -v test_approval` for a real loopback HTTP check against a temporary store. Run `python -m unittest` for all tests.
+
+**NOT YET ACCEPTED** for patient data or real scheduling. This is a local simulator only. It assumes a trusted operator, trusted local clock and private working directory. Same-user processes can mint or edit approvals. There is no authenticated patient identity, tenant scope, external key custody, rate limiting or transactional coupling of audit and external actions. Anyone with local HTTP access can read the audit. Keep the service on loopback.
 
 ### GET /audit
 
