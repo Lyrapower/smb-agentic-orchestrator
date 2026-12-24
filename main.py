@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+import sqlite3
+import approval
 from pydantic import BaseModel, Field
 
 from audit import append_audit_entry, get_latest_audit_entries
@@ -15,7 +17,7 @@ app = FastAPI(title="Chat Audit API Service")
 
 
 class ChatRequest(BaseModel):
-    text: str = Field(..., min_length=1, description="User message text")
+    text: str = Field(..., min_length=1, max_length=500, description="User message text")
 
 
 class ChatResponse(BaseModel):
@@ -24,9 +26,10 @@ class ChatResponse(BaseModel):
     text: str
 
 
-class ExecuteRequest(BaseModel):
+class ExecuteRequest(BaseModel, extra="forbid"):
+    approval_token: str | None = Field(None, pattern=r"^[A-Za-z0-9_-]{43}$")
     intent: Intent
-    text: str = Field(..., min_length=1)
+    text: str = Field(..., min_length=1, max_length=500)
 
 
 class ExecuteResponse(BaseModel):
@@ -44,6 +47,16 @@ def chat(payload: ChatRequest) -> ChatResponse:
 
 @app.post("/execute", response_model=ExecuteResponse)
 def execute(payload: ExecuteRequest) -> ExecuteResponse:
+    if payload.intent != "no_action":
+        routed, _ = route_intent(payload.text)
+        try:
+            allowed = routed == payload.intent and approval.consume(
+                payload.approval_token, payload.intent, payload.text
+            )
+        except (sqlite3.Error, OSError):
+            raise HTTPException(503, "Approval store unavailable") from None
+        if not allowed:
+            raise HTTPException(403, "Action not authorized")
     result = {
         "schedule": "Simulated scheduling action completed.",
         "reschedule": "Simulated rescheduling action completed.",
