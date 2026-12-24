@@ -2378,6 +2378,25 @@ def _action_keyword_alternation() -> str:
     )
 
 
+def _serial_action_list_tail_patterns(
+    action_keyword_pattern: str,
+) -> tuple[str, str]:
+    """Tails after the first negated action in a mixed-action list.
+
+    Comma lists already worked: "Don't cancel, book, or reschedule". A
+    repeated coordinator did not: "Don't cancel or book or reschedule"
+    stopped after the second keyword, so the last action stayed live and
+    mixed scores preferred reschedule. Keep the same comma prefix, and
+    allow one or more or/nor/and conjuncts. A later "please" clause still
+    starts a new request ("Don't cancel or book, please reschedule").
+    """
+    return (
+        rf"(?:\s*,\s*{action_keyword_pattern})*"
+        rf"(?:\s*,?\s+(?:or|nor|and)\s+{action_keyword_pattern})+",
+        rf"(?:\s*,\s*{action_keyword_pattern}){{2,}}",
+    )
+
+
 def _has_informational_action_context(text: str, keyword: str) -> bool:
     keyword_pattern = _keyword_pattern(keyword)
     return (
@@ -2720,11 +2739,7 @@ def _has_speech_act_noun_object_action_list(text: str, keyword: str) -> bool:
     action_keyword_pattern = (
         rf"(?:(?:{determiner}\s+)?(?:{_action_keyword_alternation()}))"
     )
-    list_tail_patterns = (
-        rf"(?:\s*,\s*{action_keyword_pattern})*"
-        rf"\s*,?\s+(?:or|nor|and)\s+{action_keyword_pattern}",
-        rf"(?:\s*,\s*{action_keyword_pattern}){{2,}}",
-    )
+    list_tail_patterns = _serial_action_list_tail_patterns(action_keyword_pattern)
     keyword_pattern = _keyword_pattern(keyword)
     object_prefix = rf"(?:\s+{determiner})?"
     for end in ends:
@@ -2770,10 +2785,8 @@ def _has_speech_act_refused_action_list(text: str, keyword: str) -> bool:
             if allow_determiner
             else ""
         )
-        list_tail_patterns = (
-            rf"(?:\s*,\s*{action_keyword_pattern})*"
-            rf"\s*,?\s+(?:or|nor|and)\s+{action_keyword_pattern}",
-            rf"(?:\s*,\s*{action_keyword_pattern}){{2,}}",
+        list_tail_patterns = _serial_action_list_tail_patterns(
+            action_keyword_pattern
         )
         for previous_keyword in _action_keywords():
             if previous_keyword == keyword:
@@ -3134,11 +3147,7 @@ def _has_under_no_circumstances_action_list(text: str, keyword: str) -> bool:
 
     determiner = rf"(?:{SPEECH_ACT_NOUN_OBJECT_DETERMINER_PATTERN}\s+)?"
     action_keyword_pattern = rf"(?:{determiner}(?:{_action_keyword_alternation()}))"
-    list_tail_patterns = (
-        rf"(?:\s*,\s*{action_keyword_pattern})*"
-        rf"\s*,?\s+(?:or|nor|and)\s+{action_keyword_pattern}",
-        rf"(?:\s*,\s*{action_keyword_pattern}){{2,}}",
-    )
+    list_tail_patterns = _serial_action_list_tail_patterns(action_keyword_pattern)
     keyword_pattern = _keyword_pattern(keyword)
     for previous_keyword in _action_keywords():
         if previous_keyword == keyword:
@@ -3232,11 +3241,7 @@ def _has_dare_refusal_action_list(text: str, keyword: str) -> bool:
 
     determiner = rf"(?:{SPEECH_ACT_NOUN_OBJECT_DETERMINER_PATTERN}\s+)?"
     action_keyword_pattern = rf"(?:{determiner}(?:{_action_keyword_alternation()}))"
-    list_tail_patterns = (
-        rf"(?:\s*,\s*{action_keyword_pattern})*"
-        rf"\s*,?\s+(?:or|nor|and)\s+{action_keyword_pattern}",
-        rf"(?:\s*,\s*{action_keyword_pattern}){{2,}}",
-    )
+    list_tail_patterns = _serial_action_list_tail_patterns(action_keyword_pattern)
     keyword_pattern = _keyword_pattern(keyword)
     for previous_keyword in _action_keywords():
         if previous_keyword == keyword:
@@ -6674,11 +6679,7 @@ def _has_negated_action_list(text: str, keyword: str) -> bool:
         return True
 
     action_keyword_pattern = rf"(?:{_action_keyword_alternation()})"
-    list_tail_patterns = (
-        rf"(?:\s*,\s*{action_keyword_pattern})*"
-        rf"\s*,?\s+(?:or|nor|and)\s+{action_keyword_pattern}",
-        rf"(?:\s*,\s*{action_keyword_pattern}){{2,}}",
-    )
+    list_tail_patterns = _serial_action_list_tail_patterns(action_keyword_pattern)
 
     for previous_keyword in _action_keywords():
         if previous_keyword == keyword:
