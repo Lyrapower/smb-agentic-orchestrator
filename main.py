@@ -7,7 +7,6 @@ import sqlite3
 import approval
 from pydantic import BaseModel, Field
 
-from audit import append_audit_entry, get_latest_audit_entries
 from router import route_intent
 
 
@@ -27,7 +26,7 @@ class ChatResponse(BaseModel):
 
 
 class ExecuteRequest(BaseModel, extra="forbid"):
-    approval_token: str | None = Field(None, pattern=r"^[A-Za-z0-9_-]{43}$")
+    approval_token: str | None = Field(None, pattern=r"^[A-Za-z0-9_-]{118}$")
     intent: Intent
     text: str = Field(..., min_length=1, max_length=500)
 
@@ -49,35 +48,21 @@ def chat(payload: ChatRequest) -> ChatResponse:
 def execute(payload: ExecuteRequest) -> ExecuteResponse:
     if payload.intent != "no_action":
         routed, _ = route_intent(payload.text)
-        try:
-            allowed = routed == payload.intent and approval.consume(
-                payload.approval_token, payload.intent, payload.text
-            )
-        except (sqlite3.Error, OSError):
-            raise HTTPException(503, "Approval store unavailable") from None
-        if not allowed:
+        if routed != payload.intent:
             raise HTTPException(403, "Action not authorized")
-    result = {
-        "schedule": "Simulated scheduling action completed.",
-        "reschedule": "Simulated rescheduling action completed.",
-        "cancel": "Simulated cancellation action completed.",
-        "no_action": "No action performed.",
-    }[payload.intent]
-    saved_entry = append_audit_entry(
-        {
-            "intent": payload.intent,
-            "text": payload.text,
-            "result": result,
-        }
-    )
-    return ExecuteResponse(
-        status="ok",
-        intent=payload.intent,
-        result=result,
-        audit_entry=saved_entry,
-    )
+    try:
+        saved_entry = approval.consume(payload.approval_token, payload.intent, payload.text)
+    except (sqlite3.Error, OSError):
+        raise HTTPException(503, "Approval store unavailable") from None
+    if not saved_entry:
+        raise HTTPException(403, "Action not authorized")
+    return ExecuteResponse(status="ok", intent=payload.intent,
+                           result=saved_entry["result"], audit_entry=saved_entry)
 
 
 @app.get("/audit")
 def audit() -> list[dict]:
-    return get_latest_audit_entries(limit=50)
+    try:
+        return approval.latest()
+    except (sqlite3.Error, OSError, ValueError):
+        raise HTTPException(503, "Audit store unavailable") from None

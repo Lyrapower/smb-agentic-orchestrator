@@ -1,54 +1,98 @@
-"""Local operator approval for a single simulation. Never expose issue over HTTP."""
+"""Verification and single consumption only. Pin the public key before import."""
+import base64
 import hashlib
 import json
-import secrets
+import os
 import sqlite3
 import time
 from contextlib import closing
+from datetime import datetime, timezone
 from pathlib import Path
 
-DB = Path("data/approvals.sqlite3")
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+DB = Path("data/spent.sqlite3")
 ACTIONS = ("cancel", "schedule", "reschedule")
 TTL = 120
+PIN = os.environ.get("SIM_OPERATOR_PUBLIC", "")
+KEY = Ed25519PublicKey.from_public_bytes(bytes.fromhex(PIN)) if PIN else None
 
 
-def digest(token):
-    return hashlib.sha256(token.encode()).digest()
+def message(header, action, text):
+    return b"appointment.simulation.v1\0" + header + json.dumps(
+        [action, text], ensure_ascii=True, separators=(",", ":")).encode()
 
 
-def issue(action, text):
-    if action not in ACTIONS or not 1 <= len(text) <= 500:
-        raise ValueError("invalid approval")
-    token = secrets.token_urlsafe(32)
-    DB.parent.mkdir(exist_ok=True)
-    with closing(sqlite3.connect(DB)) as db, db:
-        db.execute("CREATE TABLE IF NOT EXISTS approvals "
-                   "(id BLOB PRIMARY KEY, action TEXT, message TEXT, issued REAL)")
-        now = time.time()
-        db.execute("DELETE FROM approvals WHERE issued <= ?", (now - TTL,))
-        db.execute("INSERT INTO approvals VALUES(?,?,?,?)",
-                   (digest(token), action, text, now))
-    return token
+def encode(raw):
+    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+
+def _verify(token, action, text):
+    if KEY is None or action not in ACTIONS or not token or len(token) != 118:
+        return False
+    try:
+        raw = base64.b64decode(token + "==", altchars=b"-_", validate=True)
+        if len(raw) != 88 or encode(raw) != token:
+            return False
+        header = raw[:24]
+        KEY.verify(raw[24:], message(header, action, text))
+    except (InvalidSignature, ValueError):
+        return False
+    return header
+
+
+def _prepare(db):
+    db.execute("CREATE TABLE IF NOT EXISTS spent (id BLOB PRIMARY KEY)")
+    db.execute("""CREATE TABLE IF NOT EXISTS events (
+        seq INTEGER PRIMARY KEY, grant_id BLOB UNIQUE REFERENCES spent(id),
+        payload TEXT NOT NULL)""")
+
+
+def _append(db, grant_id, entry):
+    cursor = db.execute("INSERT INTO events(grant_id,payload) VALUES(?,?)",
+                        (grant_id, json.dumps(entry)))
+    if cursor.rowcount != 1:
+        raise sqlite3.IntegrityError("Missing audit insert")
 
 
 def consume(token, action, text):
-    if action not in ACTIONS or not token or not DB.exists():
-        return False
+    """Return the committed simulation record, or None for a rejected grant."""
+    header = None
+    if action != "no_action":
+        header = _verify(token, action, text)
+        if not header:
+            return None
+    result = {
+        "schedule": "Simulated scheduling action completed.",
+        "reschedule": "Simulated rescheduling action completed.",
+        "cancel": "Simulated cancellation action completed.",
+        "no_action": "No action performed.",
+    }[action]
+    DB.parent.mkdir(exist_ok=True)
     with closing(sqlite3.connect(DB)) as db, db:
+        db.execute("PRAGMA synchronous=FULL")
+        db.execute("PRAGMA foreign_keys=ON")
         db.execute("BEGIN IMMEDIATE")
-        now = time.time()
-        deleted = db.execute("DELETE FROM approvals WHERE id=? AND action=? AND message=? "
-                             "AND issued<=? AND issued>?",
-                             (digest(token), action, text, now, now - TTL))
-        return deleted.rowcount == 1
+        _prepare(db)
+        grant_id = None
+        if header:
+            issued = int.from_bytes(header[:8], "big")
+            if not issued <= time.time() < issued + TTL:
+                return None
+            grant_id = hashlib.sha256(header).digest()
+            if db.execute("INSERT INTO spent(id) VALUES(?) ON CONFLICT(id) DO NOTHING",
+                          (grant_id,)).rowcount != 1:
+                return None
+        entry = dict(timestamp=datetime.now(timezone.utc).isoformat(),
+                     intent=action, text=text, result=result)
+        _append(db, grant_id, entry)
+    return entry
 
 
-if __name__ == "__main__":
-    import argparse
-    parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=ACTIONS)
-    parser.add_argument("text")
-    args = parser.parse_args()
-    print(json.dumps(vars(args), ensure_ascii=True))
-    if input("Type the action again to approve this simulation for 120s > ") == args.action:
-        print(issue(args.action, args.text))
+def latest():
+    DB.parent.mkdir(exist_ok=True)
+    with closing(sqlite3.connect(DB)) as db, db:
+        _prepare(db)
+        rows = db.execute("SELECT payload FROM events ORDER BY seq DESC LIMIT 50")
+        return [json.loads(row[0]) for row in rows][::-1]
