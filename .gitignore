@@ -1,3 +1,4 @@
 data/approvals.sqlite3*
 data/audit_log.jsonl
 __pycache__/
+data/spent.sqlite3*
