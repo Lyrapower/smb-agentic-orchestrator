@@ -4,7 +4,7 @@ import hashlib
 import json
 import os
 import sqlite3
-import time
+from receipt import reference
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
@@ -47,6 +47,9 @@ def _prepare(db):
     db.execute("""CREATE TABLE IF NOT EXISTS events (
         seq INTEGER PRIMARY KEY, grant_id BLOB UNIQUE REFERENCES spent(id),
         payload TEXT NOT NULL)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS receipts (
+        ref TEXT PRIMARY KEY, grant_id BLOB NOT NULL UNIQUE REFERENCES events(grant_id),
+        digest BLOB NOT NULL)""")
 
 
 def _append(db, grant_id, entry):
@@ -75,18 +78,24 @@ def consume(token, action, text):
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("BEGIN IMMEDIATE")
         _prepare(db)
+        now = datetime.now(timezone.utc)
         grant_id = None
         if header:
             issued = int.from_bytes(header[:8], "big")
-            if not issued <= time.time() < issued + TTL:
+            if not issued <= now.timestamp() < issued + TTL:
                 return None
             grant_id = hashlib.sha256(header).digest()
             if db.execute("INSERT INTO spent(id) VALUES(?) ON CONFLICT(id) DO NOTHING",
                           (grant_id,)).rowcount != 1:
                 return None
-        entry = dict(timestamp=datetime.now(timezone.utc).isoformat(),
+        entry = dict(timestamp=now.isoformat(),
                      intent=action, text=text, result=result)
         _append(db, grant_id, entry)
+        if grant_id is not None:
+            digest = hashlib.sha256(json.dumps(entry).encode()).digest()
+            if db.execute("INSERT INTO receipts VALUES(?,?,?)",
+                          (reference(token), grant_id, digest)).rowcount != 1:
+                raise sqlite3.IntegrityError("Missing receipt")
     return entry
 
 

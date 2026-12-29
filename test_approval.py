@@ -97,6 +97,48 @@ uvicorn.run('main:app', host='127.0.0.1', port=int(sys.argv[2]), log_level='warn
         self.operator.stdout.readline()
         return self.operator.stdout.readline().split()[-1]
 
+    def reconcile(self, body, expected, pin=None):
+        proc = subprocess.run([sys.executable, "-B", str(ROOT/"receipt.py"),
+                               "data/spent.sqlite3", pin or self.pin],
+                              cwd=self.work, input=json.dumps(body), capture_output=True,
+                              text=True, timeout=10)
+        self.assertEqual(proc.returncode, expected, proc.stderr)
+        self.assertNotIn(body["approval_token"], proc.stdout+proc.stderr)
+        return json.loads(proc.stdout)
+
+    def test_receipt(self):
+        from receipt import reference
+        body = dict(ACTION, approval_token=self.grant())
+        query = dict(reference=reference(body['approval_token']))
+        path = self.work/'data/spent.sqlite3'
+        self.assertEqual(self.request('/receipt', query)[0], 404)
+        self.assertEqual(self.request('/receipt', body)[0], 422)
+        with sqlite3.connect(path) as db:
+            db.execute("CREATE TRIGGER fail BEFORE INSERT ON receipts BEGIN SELECT RAISE(IGNORE); END")
+        self.assertEqual(self.request('/execute', body)[0], 503)
+        self.assertEqual(self.request('/audit')[1], [])
+        self.reconcile(body, 1)
+        with sqlite3.connect(path) as db:
+            db.execute("DROP TRIGGER fail")
+        self.assertEqual(self.request('/execute', body)[0], 200)
+        for i in range(51):
+            self.assertEqual(self.request('/execute', dict(intent='no_action',text=str(i)))[0], 200)
+        self.assertEqual(len(self.request('/audit')[1]), 50)
+        self.assertFalse(any(e['intent']=='cancel' for e in self.request('/audit')[1]))
+        before = path.read_bytes()
+        row = self.reconcile(body, 0)
+        self.assertEqual(self.request('/receipt', query), (200,row))
+        self.reconcile(body, 2, 'ab'*32)
+        self.reconcile(dict(body,text=TEXT+' '), 2)
+        self.reconcile(dict(body,intent='schedule'), 2)
+        self.reconcile(dict(body,approval_token=self.grant()), 1)
+        self.assertEqual(path.read_bytes(), before)
+        with sqlite3.connect(path) as db:
+            db.execute("UPDATE events SET payload='{}' WHERE grant_id IS NOT NULL")
+        self.reconcile(body, 2)
+        self.assertEqual(self.request('/receipt', query)[0], 503)
+        print("Receipt insert failure rolled back. Beyond latest 50 recovered read-only. Tamper refused.")
+
     def test_crash_recovery(self):
         path = self.work/'data/spent.sqlite3'
 
@@ -124,7 +166,16 @@ uvicorn.run('main:app', host='127.0.0.1', port=int(sys.argv[2]), log_level='warn
                 self.request('/execute', body)
             self.assertEqual(self.api.wait(timeout=10), 77)
             (self.work/'interrupt').unlink()
+            # Reconcile while the API is dead, before retry or restart.
+            offline = self.reconcile(body, 0 if phase == 'commit' else 1)
             self.start()
+            from receipt import reference
+            response = self.request('/receipt', dict(reference=reference(body['approval_token'])))
+            if phase == 'commit':
+                self.assertEqual(response, (200, offline))
+            else:
+                self.assertEqual(response[0], 404)
+            print(phase, "offline", offline["status"], "lookup", response[0])
             expected = n + int(phase == 'commit')
             self.assertEqual(counts(), (expected, expected))
             self.assertEqual(len(self.request('/audit')[1]), expected)
