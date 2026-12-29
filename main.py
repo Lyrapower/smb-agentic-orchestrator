@@ -66,3 +66,19 @@ def audit() -> list[dict]:
         return approval.latest()
     except (sqlite3.Error, OSError, ValueError):
         raise HTTPException(503, "Audit store unavailable") from None
+
+
+class ReceiptQuery(BaseModel, extra="forbid"):
+    reference: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+@app.post("/receipt")
+def receipt_query(query: ReceiptQuery):
+    from receipt import lookup
+    try:
+        row = lookup(approval.DB, query.reference)
+    except (sqlite3.Error, OSError, ValueError, TypeError, AttributeError):
+        raise HTTPException(503, "Receipt unavailable") from None
+    if row is None:
+        raise HTTPException(404, "Unknown outcome")
+    return row

@@ -102,3 +102,47 @@ the simulator or change its clock. Protect the operator, deployment, clocks
 and spent store separately. Bearer theft before use, tenant identity and
 transactional coupling to external actions remain out of scope. Local HTTP
 clients can read synthetic messages in the audit.
+
+## Reconcile a lost response without retrying
+
+For grants committed after this upgrade, the same transaction now inserts
+a receipt reference, the grant ID and the SHA-256 of the stored event.
+A failed receipt write rolls back the nonce and the event. No backfill,
+no inferred outcome from matching text, no dependency on the latest 50.
+Stop all earlier writers first. Keep the operator's verified public key
+with the original request. Use synthetic requests only.
+
+Compute the lookup reference locally with
+`receipt.reference(approval_token)`. This is lowercase hex SHA-256 of
+the ASCII domain sim.receipt.v1 followed by a zero byte and the canonical
+ASCII token. POST /receipt accepts only a JSON object with the field
+`reference`. Keep the bearer token out of requests to that endpoint and
+out of logs and URLs. Treat the reference as sensitive. The endpoint is
+a lookup, not independent verification. A 404 means unknown, a 503 means
+the store could not substantiate the lookup. Neither authorizes a retry.
+
+For independent read-only reconciliation even while the API is down, pipe
+the original /execute JSON body privately to this command on a trusted host.
+Use a consistent SQLite snapshot including any journal, or the live database.
+Do not copy an active database file on its own.
+
+```sh
+python3 -B receipt.py data/spent.sqlite3 "$SIM_OPERATOR_PUBLIC" < private-request.json
+```
+
+Exit 0 requires the original operator signature, matching grant, spent row,
+event digest, action, text, simulated result and recorded time within the
+120-second grant window. The historical check never consumes a grant and
+does not extend execution permission. Exit 1 means unknown (including an
+older grant without a receipt). Exit 2 means unverified. After pin rotation,
+verify with the historical trusted pin. No private operator key is needed.
+
+Run `python3 -Bu -m unittest -v test_approval test_audit`. The tests interrupt
+the actual API child before and after commit, reconcile before restart, check
+51 intervening events, injected receipt failure, wrong key and message,
+a second grant for the same action, payload corruption and concurrent reuse.
+
+The operator signature proves authorization only. A trusted local store is
+required. A writer who can replace the database and recompute digests can
+forge local history. Independent timestamping, rollback resistance, malicious
+administrator resistance and external appointment effects remain **NOT YET ACCEPTED**.
