@@ -6920,10 +6920,6 @@ def route_intent(text: str) -> tuple[str, str]:
     if not normalized:
         return "no_action", "No content provided; no action selected."
 
-    negated_scores = {
-        intent: _count_negated_keyword_hits(normalized, intent, keywords)
-        for intent, keywords in INTENT_KEYWORDS.items()
-    }
     scores = {
         intent: _count_keyword_hits(normalized, intent, keywords)
         for intent, keywords in INTENT_KEYWORDS.items()
@@ -6931,6 +6927,14 @@ def route_intent(text: str) -> tuple[str, str]:
 
     max_score = max(scores.values())
     if max_score == 0:
+        # Negated-hit scans are unused once any live action is scored. Running
+        # them anyway recompiles huge keyword-specific regexes and can stall
+        # /chat for many seconds on ordinary requests such as
+        # "I cannot make it tomorrow, please reschedule".
+        negated_scores = {
+            intent: _count_negated_keyword_hits(normalized, intent, keywords)
+            for intent, keywords in INTENT_KEYWORDS.items()
+        }
         if any(negated_scores.values()):
             return "no_action", "Only negated action keyword(s) found; no action selected."
 

@@ -13343,6 +13343,20 @@ class RouterTests(unittest.TestCase):
 
                 self.assertEqual(intent, expected_intent)
 
+    def test_live_action_does_not_need_negated_keyword_scan(self) -> None:
+        with mock.patch.object(
+            router,
+            "_count_negated_keyword_hits",
+            side_effect=AssertionError("negated scan"),
+        ):
+            intent, _ = route_intent("I cannot make it tomorrow, please reschedule")
+
+        self.assertEqual(intent, "reschedule")
+
+        intent, reason = route_intent("Don't cancel")
+        self.assertEqual(intent, "no_action")
+        self.assertIn("negated", reason.lower())
+
 
 if __name__ == "__main__":
     unittest.main()
